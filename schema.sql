@@ -1,0 +1,160 @@
+create schema if not exists club;
+revoke all on schema club from public, anon, authenticated;
+
+create table club.settings(id int primary key default 1 check(id=1), code text not null default substr(replace(gen_random_uuid()::text,'-',''),1,12));
+insert into club.settings default values;
+
+create table club.members(
+  id uuid primary key default gen_random_uuid(),
+  token uuid not null unique default gen_random_uuid(),
+  email text not null unique check(email = lower(email)),
+  name text not null, place text not null, tz text not null,
+  created_at timestamptz not null default now());
+
+create table club.books(
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid references club.members on delete set null,
+  title text not null, author text not null default '', cover text not null default '',
+  created_at timestamptz not null default now());
+
+create table club.votes(
+  member_id uuid references club.members on delete cascade,
+  book_id uuid references club.books on delete cascade,
+  primary key(member_id, book_id));
+
+create table club.months(
+  month date primary key check(extract(day from month)=1),
+  book_id uuid references club.books,
+  slot timestamptz, confirmed_by uuid references club.members on delete set null, confirmed_at timestamptz,
+  event_id text, meet_url text, invited text[] not null default '{}');
+
+create table club.answers(
+  member_id uuid references club.members on delete cascade,
+  month date, slots timestamptz[] not null,
+  primary key(member_id, month));
+
+alter table club.settings enable row level security;
+alter table club.members enable row level security;
+alter table club.books enable row level security;
+alter table club.votes enable row level security;
+alter table club.months enable row level security;
+alter table club.answers enable row level security;
+
+-- Last four weekend days of the month at 10, 11 and 12 in Korea.
+create function club.options(p_month date) returns setof timestamptz language sql stable set search_path='' as $$
+  select (d + make_interval(hours => h)) at time zone 'Asia/Seoul'
+  from (select d from generate_series(p_month::timestamp, p_month + interval '1 month' - interval '1 day', interval '1 day') d
+        where extract(isodow from d) >= 6 order by d desc limit 4) x cross join unnest(array[10,11,12]) h order by 1 $$;
+
+-- The month being planned: the first one that still has a time ahead and whose meeting is not over.
+create function club.current_month() returns date language sql stable set search_path='' as $$
+  select g::date from generate_series(greatest('2027-01-01'::timestamp, date_trunc('month', now() at time zone 'Asia/Seoul')),
+                                      now() at time zone 'Asia/Seoul' + interval '6 months', interval '1 month') g
+  left join club.months m on m.month = g::date
+  where case when m.slot is not null then m.slot > now() - interval '3 hours'
+             else (select max(o) from club.options(g::date) o) > now() end
+  order by g limit 1 $$;
+
+create function club.me(p_token uuid) returns club.members language plpgsql stable set search_path='' as $$
+declare r club.members; begin
+  select * into r from club.members where token = p_token;
+  if r.id is null then raise exception 'signed_out'; end if;
+  return r; end $$;
+
+create function public.club_join(p_code text, p_email text, p_name text, p_place text, p_tz text) returns uuid
+language plpgsql security definer set search_path='' as $$
+declare e text := lower(trim(p_email)); n text := trim(p_name); t uuid; begin
+  if not exists(select 1 from club.settings where code = p_code) then raise exception 'bad_link'; end if;
+  if e !~ '^[^@\s,;<>"]+@[^@\s,;<>"]+\.[a-z]{2,}$' or length(e) > 120 then raise exception 'bad_email'; end if;
+  if length(n) not between 1 and 20 or n ~ '[<>\n]' then raise exception 'bad_name'; end if;
+  if length(p_place) not between 1 and 40 or p_tz not in ('Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu')
+    then raise exception 'bad_place'; end if;
+  lock table club.members in share row exclusive mode;
+  if not exists(select 1 from club.members where email = e) and (select count(*) from club.members) >= 15 then raise exception 'full'; end if;
+  insert into club.members(email,name,place,tz) values(e,n,p_place,p_tz)
+    on conflict(email) do update set name=excluded.name, place=excluded.place, tz=excluded.tz returning token into t;
+  return t; end $$;
+
+-- Everything the page shows. Never includes an email address.
+create function public.club_state(p_token uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare u club.members := club.me(p_token); m date := club.current_month(); r club.months; begin
+  select * into r from club.months where month = m;
+  return jsonb_build_object(
+    'me', jsonb_build_object('id',u.id,'name',u.name,'place',u.place,'tz',u.tz),
+    'month', m, 'now', now(), 'book_id', r.book_id, 'slot', r.slot,
+    'confirmed_by', (select name from club.members where id = r.confirmed_by),
+    'sent', r.event_id is not null, 'meet_url', r.meet_url,
+    'options', (select jsonb_agg(o order by o) from club.options(m) o where o > now()),
+    'members', (select jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'place',x.place,'tz',x.tz,'slots',a.slots) order by x.created_at)
+                from club.members x left join club.answers a on a.member_id = x.id and a.month = m),
+    'books', coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'author',b.author,'cover',b.cover,'by',b.member_id,
+                'votes', coalesce((select jsonb_agg(v.member_id) from club.votes v where v.book_id=b.id),'[]')) order by b.created_at)
+                from club.books b where b.id is not distinct from r.book_id or not exists(select 1 from club.months q where q.book_id=b.id)),'[]'),
+    'past', coalesce((select jsonb_agg(jsonb_build_object('month',q.month,'title',b.title,'cover',b.cover) order by q.month)
+                from club.months q join club.books b on b.id=q.book_id where q.month < m),'[]'));
+end $$;
+
+create function public.club_add_book(p_token uuid, p_title text, p_author text, p_cover text) returns uuid
+language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); i uuid; begin
+  if length(trim(p_title)) not between 1 and 150 or length(p_author) > 100 then raise exception 'bad_book'; end if;
+  if p_cover <> '' and (length(p_cover) > 150000 or p_cover !~ '^(https://covers\.openlibrary\.org/b/id/[0-9]+-M\.jpg|data:image/jpeg;base64,[A-Za-z0-9+/=]+)$') then raise exception 'bad_cover'; end if;
+  perform 1 from club.members where id = u.id for update;
+  if (select count(*) from club.books b where b.member_id = u.id and not exists(select 1 from club.months q where q.book_id=b.id)) >= 3 then raise exception 'three_books'; end if;
+  insert into club.books(member_id,title,author,cover) values(u.id,trim(p_title),trim(p_author),p_cover) returning id into i;
+  insert into club.votes values(u.id,i);
+  return i; end $$;
+
+create function public.club_remove_book(p_token uuid, p_book uuid) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if exists(select 1 from club.months where book_id = p_book) then raise exception 'book_chosen'; end if;
+  delete from club.books where id = p_book and member_id = u.id; end $$;
+
+create function public.club_vote(p_token uuid, p_book uuid, p_on boolean) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_on then insert into club.votes values(u.id,p_book) on conflict do nothing;
+  else delete from club.votes where member_id=u.id and book_id=p_book; end if; end $$;
+
+create function public.club_choose_book(p_token uuid, p_month date, p_book uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+  perform club.me(p_token);
+  if p_month is distinct from club.current_month() then raise exception 'old_month'; end if;
+  if exists(select 1 from club.months where book_id = p_book and month <> p_month) then raise exception 'book_chosen'; end if;
+  insert into club.months(month,book_id) values(p_month,p_book)
+    on conflict(month) do update set book_id = excluded.book_id where club.months.event_id is null;
+  if not found then raise exception 'already_sent'; end if; end $$;
+
+create function public.club_set_times(p_token uuid, p_month date, p_slots timestamptz[]) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_month is distinct from club.current_month() then raise exception 'old_month'; end if;
+  if p_slots is null or exists(select 1 from unnest(p_slots) s where s is null or s not in (select club.options(p_month))) then raise exception 'bad_time'; end if;
+  insert into club.answers values(u.id,p_month,p_slots) on conflict(member_id,month) do update set slots=excluded.slots; end $$;
+
+create function public.club_confirm(p_token uuid, p_month date, p_slot timestamptz) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_month is distinct from club.current_month() then raise exception 'old_month'; end if;
+  if p_slot is not null and (p_slot <= now() or p_slot not in (select club.options(p_month))) then raise exception 'bad_time'; end if;
+  insert into club.months(month,slot,confirmed_by,confirmed_at) values(p_month,p_slot,u.id,case when p_slot is not null then now() end)
+    on conflict(month) do update set slot=excluded.slot, confirmed_by=excluded.confirmed_by, confirmed_at=excluded.confirmed_at
+    where club.months.event_id is null and (club.months.slot is null or excluded.slot is null);
+  if not found then raise exception 'already_confirmed'; end if; end $$;
+
+-- For the invitation job only (not reachable from the site).
+-- Waits 10 minutes after confirming, so a mistake can be undone first.
+create view club.invites_due as
+select m.month, m.event_id, m.slot as start_at, m.slot + interval '1 hour' as end_at,
+  'Girls Book Club' || coalesce(': ' || b.title, '') as summary,
+  concat_ws(E'\n', 'Book of the month: ' || b.title || case when b.author<>'' then ' by '||b.author else '' end,
+    (select string_agg(x.name||' ('||x.place||'): '||to_char(m.slot at time zone x.tz,'Dy Mon FMDD, FMHH12 AM'), E'\n' order by x.created_at) from club.members x)) as description,
+  (select array_agg(x.email order by x.created_at) from club.members x) as all_emails,
+  (select array_agg(x.email order by x.created_at) from club.members x where x.email <> all(m.invited)) as new_emails
+from club.months m left join club.books b on b.id = m.book_id
+where m.slot > now() and m.confirmed_at < now() - interval '10 minutes'
+  and exists(select 1 from club.members x where x.email <> all(m.invited));
+
+revoke all on all functions in schema club from public;
+revoke all on function public.club_join, public.club_state, public.club_add_book, public.club_remove_book, public.club_vote, public.club_choose_book, public.club_set_times, public.club_confirm from public;
+grant execute on function public.club_join, public.club_state, public.club_add_book, public.club_remove_book, public.club_vote, public.club_choose_book, public.club_set_times, public.club_confirm to anon;
+
+with b as (insert into club.books(title,author,cover) values('Amusing Ourselves to Death','Neil Postman','cover-2027-01.png') returning id)
+insert into club.months(month,book_id) select '2027-01-01', id from b;
