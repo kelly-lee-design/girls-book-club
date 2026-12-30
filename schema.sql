@@ -158,3 +158,13 @@ grant execute on function public.club_join, public.club_state, public.club_add_b
 
 with b as (insert into club.books(title,author,cover) values('Amusing Ourselves to Death','Neil Postman','cover-2027-01.png') returning id)
 insert into club.months(month,book_id) select '2027-01-01', id from b;
+
+create function public.club_update_me(p_token uuid, p_name text, p_place text, p_tz text) returns void
+language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); n text := trim(p_name); begin
+  if length(n) not between 1 and 20 or n ~ '[<>\n]' then raise exception 'bad_name'; end if;
+  if length(p_place) not between 1 and 40 or p_tz not in ('Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu')
+    then raise exception 'bad_place'; end if;
+  update club.members set name = n, place = p_place, tz = p_tz where id = u.id; end $$;
+revoke all on function public.club_update_me from public;
+grant execute on function public.club_update_me to anon;

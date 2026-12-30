@@ -122,7 +122,7 @@ Wyoming|3`.split('\n').map(l=>l.split('|'));
 const $=s=>document.querySelector(s),app=$('#app'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
 const hash=location.hash.slice(1);if(hash)store.set('gbc-code',hash);
-let code=hash||store.get('gbc-code')||'',token=store.get('gbc-token'),S=null,step=-1,busy=false,mine=null,choice=null,all=false,found=null,again=false,draft='',seq=0;
+let code=hash||store.get('gbc-code')||'',token=store.get('gbc-token'),S=null,step=-1,busy=false,mine=null,choice=null,all=false,found=null,edit=false,draft='',seq=0;
 const ERR={bad_link:'This link is not complete. Ask your friend to send the club link again.',bad_email:'Please check your email address.',bad_name:'Please enter a name of up to 20 letters.',bad_place:'Please choose where you live.',full:'The club is full (15 people).',three_books:'You already have 3 books. Remove one to add another.',book_chosen:'That book is already chosen for a month.',already_sent:'The invitation is already sent, so this can no longer change.',already_confirmed:'A friend already confirmed a time.',bad_time:'That time has passed. Please pick another.',old_month:'A new month has started. The page is up to date now.',bad_cover:'That photo did not work. Try another one.',bad_book:'Please enter a book title.'};
 const rpc=async(f,b)=>{let r;try{r=await fetch(API+f,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(b)})}catch{throw Error('No connection. Please try again.')}
  const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message}catch{}const e=Error(ERR[m]||'Something went wrong. Please try again.');e.code=m;throw e}return t?JSON.parse(t):null};
@@ -139,13 +139,14 @@ const count=()=>{const t=new Date(),k=Date.UTC(t.getFullYear(),t.getMonth(),t.ge
 const V={
 join:()=>{const kr=Intl.DateTimeFormat().resolvedOptions().timeZone==='Asia/Seoul';return `<h2 tabindex="-1">Join us</h2>
  <form id="join" class="stack" novalidate><label>Email<input name="email" type="email" inputmode="email" autocomplete="email" maxlength="120"></label>
- <label>Name<input name="name" maxlength="20" autocomplete="given-name"></label>
+ <label>Name<input name="nick" maxlength="20" autocomplete="nickname"></label>
  <label>Where you live<select name="place"><option value="">Choose</option>${PLACES.map((p,i)=>`<option ${kr&&!i?'selected':''}>${p[0]}</option>`).join('')}</select></label>
  <button class="main">Join</button></form>`},
 books:()=>{const m=my();return `<h2 tabindex="-1">Books you want to read</h2><p class="soft">${m.length} of 3 added</p>
  ${m.map(b=>`<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<div class="row"><button data-rm="${b.id}" aria-label="Remove ${esc(b.title)}">Remove</button></div></div></div>`).join('')}
  ${m.length<3?`<form id="find" class="stack"><label>Add a book<input name="q" maxlength="150" placeholder="Title" autocomplete="off" value="${esc(draft)}"></label><button class="wide">Search</button></form><div id="found" aria-live="polite">${results()}</div>`:''}
- <div class="stack"><button class="main" data-go="1">Next: see everyone's books</button></div>`},
+ <div class="stack"><button class="main" data-go="1">Next: see everyone's books</button></div>
+ <div style="margin-top:36px;padding-top:16px;border-top:1px solid var(--lav)">${edit?`<form id="me" class="stack" style="margin-top:0" novalidate><label>Name<input name="nick" maxlength="20" autocomplete="nickname" value="${esc(S.me.name)}"></label><label>Where you live<select name="place">${PLACES.map(p=>`<option ${p[0]===S.me.place?'selected':''}>${p[0]}</option>`).join('')}</select></label><button class="wide">Save</button></form>`:`<div class="bar"><span><b>${esc(S.me.name)}</b><small style="display:block">${esc(S.me.place)}</small></span><button data-edit>Edit</button></div>`}</div>`},
 vote:()=>{const c=book(),r=S.books.filter(b=>b.id!==S.book_id).sort((a,b)=>b.votes.length-a.votes.length),top=r[0]?.votes.length||0;
  return `<h2 tabindex="-1">${c?`${month()}'s book`:`Choose ${month()}'s book`}</h2>
  ${c?`<div class="pick">${cov(c)}<div><b>${esc(c.title)}</b>${esc(c.author)}${S.sent?'':`<div class="row" style="margin-top:12px"><button data-choose="">Change</button></div>`}</div></div><div class="stack"><button class="main" data-go="2">Next: pick your times</button></div><h3 style="margin-top:36px">Ideas for later</h3>`:'<p class="soft">Vote for every book you would like. Then choose one together.</p>'}
@@ -165,7 +166,7 @@ results:()=>{const a=answered(),wait=S.members.filter(m=>!m.slots).map(m=>m.name
  return `<h2 tabindex="-1">Best times</h2><p class="soft">${a.length} of ${S.members.length} answered${wait.length?`. Waiting for ${list(wait)}`:''}</p>
  ${good.length?show.map(x=>`<button class="opt" data-pick="${x.t}" aria-pressed="${x.t===choice}"><b>${day(x.t)}, ${hour(x.t)}</b><em>${x.y.length===a.length?'Everyone who answered can join':`${x.y.length} of ${a.length} can join`}</em><span>Can: ${list(x.y.map(m=>m.name))}</span>${x.n.length?`<span>Can't: ${list(x.n.map(m=>m.name))}</span>`:''}</button>`).join(''):'<p style="margin-top:18px">No times picked yet.</p>'}
  <div class="stack">${good.length>3?`<button data-all>${all?'Show top 3':`Show all ${good.length}`}</button>`:''}
- ${good.length?`<button class="main" ${choice?'':'disabled'} data-confirm="${choice||''}">${choice?`Confirm ${day(choice)}, ${hour(choice)}`:'Choose a time above'}</button><small>Confirming emails an invitation to all ${S.members.length} members.</small>`:''}
+ ${good.length?`<button class="main" ${choice?'':'disabled'} data-confirm="${choice||''}">${choice?`Confirm ${day(choice)}, ${hour(choice)}`:'Choose a time above'}</button><small>Confirming emails an invitation to ${S.members.length===1?'you only, because no friends have joined yet':`all ${S.members.length} members`}.</small>`:''}
  <button data-go="2">Change my times</button></div>`}};
 const results=()=>found==null?'':found==='wait'?'<p style="margin-top:16px">Searching...</p>':`${found.map((b,i)=>`<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<div class="row"><button data-add="${i}" aria-label="Add ${esc(b.title)}">Add</button></div></div></div>`).join('')}
  <form id="manual" class="stack"><h3>${found.length?'Not in the list?':'No match. Add it yourself.'}</h3><label>Title<input name="t" maxlength="150" value="${esc(draft)}"></label><label>Author<input name="a" maxlength="100"></label><label class="btn wide" style="border-radius:16px;min-height:54px">Add cover photo (optional)<input class="file" type="file" name="c" accept="image/*"></label><small id="fn"></small><button class="wide">Add this book</button></form>`;
@@ -173,7 +174,7 @@ const KEYS=['books','vote','times','results'],TAB=['My books','Vote','Times','Re
 const render=(focus)=>{$('#count').textContent=count();$('#nav').hidden=!S;
  if(S)$('#nav .in').innerHTML=TAB.map((t,i)=>`<button data-go="${i}" ${i===step?'aria-current="step"':''}>${t}</button>`).join('');
  app.innerHTML=S?V[KEYS[step]]():V.join();if(focus){scrollTo(0,0);$('h2')?.focus({preventScroll:true})}};
-const go=i=>{step=i;mine=null;found=null;draft='';all=false;$('#err').textContent='';render(true)};
+const go=i=>{step=i;edit=false;mine=null;found=null;draft='';all=false;$('#err').textContent='';render(true)};
 const start=()=>S.slot?3:!my().length&&!S.book_id?0:!my().length&&!store.get('gbc-seen')?0:!S.book_id?1:!S.members.find(m=>m.id===S.me.id).slots?2:3;
 const out=()=>{token=null;S=null;store.set('gbc-token',null)};
 const load=async()=>{const n=++seq,d=await rpc('club_state',{p_token:token});if(n===seq){if(S&&S.month!==d.month)mine=null;S=d}};
@@ -182,6 +183,7 @@ const act=async(f,then)=>{if(busy)return;busy=true;$('#err').textContent='';let 
  busy=false;if(!e0&&then)then();else if(S||!$('#join'))render();if(e0)$('#err').textContent=e0.message};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
  if(d.go!=null){store.set('gbc-seen','1');act(async()=>{},()=>go(+d.go))}
+ else if(d.edit!=null){edit=true;render();$('#me input').focus()}
  else if(d.rm)act(()=>rpc('club_remove_book',{p_token:token,p_book:d.rm}))
  else if(d.add)add(found[+d.add])
  else if(d.vote)act(()=>rpc('club_vote',{p_token:token,p_book:d.vote,p_on:b.getAttribute('aria-pressed')!=='true'}))
@@ -196,8 +198,9 @@ const shrink=async f=>{const u=URL.createObjectURL(f),i=new Image();i.src=u;try{
 document.addEventListener('change',e=>{if(e.target.name==='c')$('#fn').textContent=e.target.files[0]?.name||''});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=n=>f.elements[n].value.trim();
  if(f.id==='join'){const p=PLACES.find(x=>x[0]===v('place'));
-  if(!v('name'))return $('#err').textContent=ERR.bad_name;if(!p)return $('#err').textContent=ERR.bad_place;
-  act(async()=>{token=await rpc('club_join',{p_code:code,p_email:v('email'),p_name:v('name'),p_place:p[0],p_tz:ZONES[p[1]]});store.set('gbc-token',token)},()=>go(start()))}
+  if(!v('nick'))return $('#err').textContent=ERR.bad_name;if(!p)return $('#err').textContent=ERR.bad_place;
+  act(async()=>{token=await rpc('club_join',{p_code:code,p_email:v('email'),p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]});store.set('gbc-token',token)},()=>go(start()))}
+ if(f.id==='me'){const p=PLACES.find(x=>x[0]===v('place'));if(!v('nick'))return $('#err').textContent=ERR.bad_name;act(()=>rpc('club_update_me',{p_token:token,p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]}),()=>{edit=false;render()})}
  if(f.id==='find'){const q=draft=v('q');if(!q)return;found='wait';$('#found').innerHTML=results();let r=[];
   try{const x=await fetch('https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});r=(await x.json()).docs.map(d=>({title:String(d.title).slice(0,150),author:String(d.author_name?.[0]||'').slice(0,100),cover:Number.isInteger(d.cover_i)&&d.cover_i>0?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}))}catch{}
   if(draft===q&&$('#found')){found=r;$('#found').innerHTML=results()}}
