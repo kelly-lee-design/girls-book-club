@@ -315,3 +315,50 @@ begin
 
 revoke all on function public.club_add_book, public.club_about from public;
 grant execute on function public.club_add_book, public.club_about to anon;
+
+-- A pixel character for each member.
+alter table club.members add column pet int check(pet between 0 and 7);
+update club.members m set pet = x.n from (select id, ((row_number() over(order by created_at) - 1) % 8)::int n from club.members) x where x.id = m.id;
+alter table club.members alter column pet set not null;
+
+create function club.give_pet() returns trigger language plpgsql set search_path='' as $$
+begin
+  if new.pet is null then
+    select p into new.pet from generate_series(0,7) p order by (select count(*) from club.members where pet = p), p limit 1;
+  end if;
+  return new; end $$;
+revoke all on function club.give_pet() from public;
+create trigger give_pet before insert on club.members for each row execute function club.give_pet();
+
+create function public.club_pet(p_token uuid, p_pet int) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_pet is null or p_pet not between 0 and 7 then raise exception 'bad_pet'; end if;
+  update club.members set pet = p_pet where id = u.id; end $$;
+revoke all on function public.club_pet from public;
+grant execute on function public.club_pet to anon;
+
+create or replace function public.club_home(p_token uuid, p_known uuid[]) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare u club.members := club.me(p_token); m date := club.current_month(); n date := (m + interval '1 month')::date; r club.months; nb uuid; begin
+  select * into r from club.months where month = m;
+  select book_id into nb from club.months where month = n;
+  return jsonb_build_object(
+    'me', jsonb_build_object('id',u.id,'name',u.name,'place',u.place,'tz',u.tz),
+    'month', m, 'book_id', r.book_id, 'slot', r.slot, 'next_month', n, 'next_book_id', nb,
+    'confirmed_by', (select name from club.members where id = r.confirmed_by),
+    'sent', r.event_id is not null and r.sent_slot is not distinct from r.slot,
+    'updating', r.event_id is not null and r.sent_slot is distinct from r.slot, 'meet_url', r.meet_url,
+    'options', (select jsonb_agg(o order by o) from club.options(m) o where o > now()),
+    'members', (select jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'place',x.place,'tz',x.tz,'pet',x.pet,'slots',a.slots) order by x.created_at)
+                from club.members x left join club.answers a on a.member_id = x.id and a.month = m),
+    'books', coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'author',b.author,'genre',b.genre,'about',b.about,
+                'cover',case when b.id = any(p_known) then null else b.cover end,'by',b.member_id,
+                'votes', coalesce((select jsonb_agg(v.member_id) from club.votes v where v.book_id=b.id),'[]')) order by b.created_at)
+                from club.books b where b.id is not distinct from r.book_id or b.id is not distinct from nb
+                  or not exists(select 1 from club.months q where q.book_id=b.id)),'[]'),
+    'shelf', coalesce((select jsonb_agg(jsonb_build_object('month',q.month,'id',b.id,'title',b.title,'author',b.author,'genre',b.genre,'about',b.about,
+                'cover',case when b.id = any(p_known) then null else b.cover end,
+                'done', q.month < m or coalesce(q.slot <= now(), false),
+                'reviews', coalesce((select jsonb_agg(jsonb_build_object('by',v.member_id,'stars',v.stars,'text',v.text)) from club.reviews v where v.book_id=b.id),'[]'),
+                'notes', coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'by',t.member_id,'text',t.text) order by t.created_at) from club.notes t where t.book_id=b.id),'[]')) order by q.month)
+                from club.months q join club.books b on b.id=q.book_id),'[]'));
+end $$;
