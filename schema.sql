@@ -168,3 +168,99 @@ declare u club.members := club.me(p_token); n text := trim(p_name); begin
   update club.members set name = n, place = p_place, tz = p_tz where id = u.id; end $$;
 revoke all on function public.club_update_me from public;
 grant execute on function public.club_update_me to anon;
+
+-- Next month's book, moving a sent meeting, notes, reviews and the shelf.
+alter table club.months add column sent_slot timestamptz;
+update club.months set sent_slot = slot where event_id is not null;
+
+create table club.notes(
+  id uuid primary key default gen_random_uuid(),
+  member_id uuid not null references club.members on delete cascade,
+  book_id uuid not null references club.books on delete cascade,
+  text text not null check(length(text) between 1 and 300),
+  created_at timestamptz not null default now());
+create table club.reviews(
+  member_id uuid references club.members on delete cascade,
+  book_id uuid references club.books on delete cascade,
+  stars int not null check(stars between 1 and 5),
+  text text not null default '' check(length(text) <= 140),
+  primary key(member_id, book_id));
+alter table club.notes enable row level security;
+alter table club.reviews enable row level security;
+
+-- Replaces club_state. Covers the page already has (p_known) come back as null, to save data.
+create function public.club_home(p_token uuid, p_known uuid[]) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare u club.members := club.me(p_token); m date := club.current_month(); n date := (m + interval '1 month')::date; r club.months; nb uuid; begin
+  select * into r from club.months where month = m;
+  select book_id into nb from club.months where month = n;
+  return jsonb_build_object(
+    'me', jsonb_build_object('id',u.id,'name',u.name,'place',u.place,'tz',u.tz),
+    'month', m, 'book_id', r.book_id, 'slot', r.slot, 'next_month', n, 'next_book_id', nb,
+    'confirmed_by', (select name from club.members where id = r.confirmed_by),
+    'sent', r.event_id is not null and r.sent_slot is not distinct from r.slot,
+    'updating', r.event_id is not null and r.sent_slot is distinct from r.slot, 'meet_url', r.meet_url,
+    'options', (select jsonb_agg(o order by o) from club.options(m) o where o > now()),
+    'members', (select jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'place',x.place,'tz',x.tz,'slots',a.slots) order by x.created_at)
+                from club.members x left join club.answers a on a.member_id = x.id and a.month = m),
+    'books', coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'author',b.author,
+                'cover',case when b.id = any(p_known) then null else b.cover end,'by',b.member_id,
+                'votes', coalesce((select jsonb_agg(v.member_id) from club.votes v where v.book_id=b.id),'[]')) order by b.created_at)
+                from club.books b where b.id is not distinct from r.book_id or b.id is not distinct from nb
+                  or not exists(select 1 from club.months q where q.book_id=b.id)),'[]'),
+    'shelf', coalesce((select jsonb_agg(jsonb_build_object('month',q.month,'id',b.id,'title',b.title,'author',b.author,
+                'cover',case when b.id = any(p_known) then null else b.cover end,
+                'done', q.month < m or coalesce(q.slot <= now(), false),
+                'reviews', coalesce((select jsonb_agg(jsonb_build_object('by',v.member_id,'stars',v.stars,'text',v.text)) from club.reviews v where v.book_id=b.id),'[]'),
+                'notes', coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'by',t.member_id,'text',t.text) order by t.created_at) from club.notes t where t.book_id=b.id),'[]')) order by q.month)
+                from club.months q join club.books b on b.id=q.book_id),'[]'));
+end $$;
+
+create or replace function public.club_choose_book(p_token uuid, p_month date, p_book uuid) returns void language plpgsql security definer set search_path='' as $$
+declare m date := club.current_month(); begin
+  perform club.me(p_token);
+  if p_month is null or p_month not in (m, (m + interval '1 month')::date) then raise exception 'old_month'; end if;
+  lock table club.months in share row exclusive mode;
+  if exists(select 1 from club.months where book_id = p_book and month <> p_month) then raise exception 'book_chosen'; end if;
+  insert into club.months(month,book_id) values(p_month,p_book)
+    on conflict(month) do update set book_id = excluded.book_id where club.months.event_id is null;
+  if not found then raise exception 'already_sent'; end if; end $$;
+
+-- Moves a meeting whose invitation went out. p_from is the time the person saw, so two people cannot undo each other.
+create function public.club_move_time(p_token uuid, p_month date, p_from timestamptz, p_slot timestamptz) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_month is distinct from club.current_month() then raise exception 'old_month'; end if;
+  if p_slot is null or p_slot <= now() or p_slot not in (select club.options(p_month)) then raise exception 'bad_time'; end if;
+  update club.months set slot = p_slot, confirmed_by = u.id, confirmed_at = now()
+    where month = p_month and slot = p_from and slot > now();
+  if not found then raise exception 'already_confirmed'; end if; end $$;
+
+create function public.club_add_note(p_token uuid, p_book uuid, p_text text) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if length(trim(p_text)) not between 1 and 300 then raise exception 'bad_note'; end if;
+  if not exists(select 1 from club.months where book_id = p_book) then raise exception 'bad_book'; end if;
+  if (select count(*) from club.notes where member_id = u.id and book_id = p_book) >= 20 then raise exception 'many_notes'; end if;
+  insert into club.notes(member_id,book_id,text) values(u.id,p_book,trim(p_text)); end $$;
+
+create function public.club_remove_note(p_token uuid, p_note uuid) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin delete from club.notes where id = p_note and member_id = u.id; end $$;
+
+create function public.club_review(p_token uuid, p_book uuid, p_stars int, p_text text) returns void language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); begin
+  if p_stars is null or p_stars not between 1 and 5 or length(trim(p_text)) > 140 then raise exception 'bad_review'; end if;
+  if not exists(select 1 from club.months where book_id = p_book and (month < club.current_month() or slot <= now())) then raise exception 'not_met'; end if;
+  insert into club.reviews values(u.id,p_book,p_stars,trim(p_text)) on conflict(member_id,book_id) do update set stars=excluded.stars, text=excluded.text; end $$;
+
+create or replace view club.invites_due as
+select m.month, m.event_id, m.slot as start_at, m.slot + interval '1 hour' as end_at,
+  'Girls Book Club' || coalesce(': ' || b.title, '') as summary,
+  concat_ws(E'\n', 'Book of the month: ' || b.title || case when b.author<>'' then ' by '||b.author else '' end,
+    (select string_agg(x.name||' ('||x.place||'): '||to_char(m.slot at time zone x.tz,'Dy Mon FMDD, FMHH12 AM'), E'\n' order by x.created_at) from club.members x)) as description,
+  (select array_agg(x.email order by x.created_at) from club.members x) as all_emails,
+  (select array_agg(x.email order by x.created_at) from club.members x where x.email <> all(m.invited)) as new_emails,
+  m.event_id is not null and m.sent_slot is distinct from m.slot as moved
+from club.months m left join club.books b on b.id = m.book_id
+where m.slot > now() and m.confirmed_at < now() - interval '10 minutes'
+  and (exists(select 1 from club.members x where x.email <> all(m.invited)) or (m.event_id is not null and m.sent_slot is distinct from m.slot));
+
+revoke all on function public.club_home, public.club_move_time, public.club_add_note, public.club_remove_note, public.club_review from public;
+grant execute on function public.club_home, public.club_move_time, public.club_add_note, public.club_remove_note, public.club_review to anon;

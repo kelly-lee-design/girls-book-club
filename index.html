@@ -26,7 +26,7 @@ header{background:var(--pink);position:sticky;top:0;z-index:5;box-shadow:0 2px 1
 @media(max-height:420px){header{position:static}}
 .in{max-width:560px;margin:auto;padding:18px 20px}
 .bar{display:flex;justify-content:space-between;align-items:center;gap:12px}h1{font-size:22px}
-nav .in{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding-top:0}
+nav .in{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;padding-top:0}
 nav button{background:none;padding:0 2px;min-height:48px;font-size:16px}
 nav button[aria-current]{background:#fff;font-weight:800}
 main{padding-top:30px!important;padding-bottom:60px!important}
@@ -47,6 +47,17 @@ img.cov{padding:0}
 .opt b{display:block;font-size:23px;line-height:1.2}.opt em{font-style:normal;font-weight:800;display:block;margin:4px 0}.opt span{display:block;overflow-wrap:anywhere}
 .final{background:var(--mint);border-radius:24px;padding:22px;margin-top:20px}.final .big{font:600 30px/1.15 Fredoka,Nunito,sans-serif;margin:4px 0 8px}
 .who li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid var(--lav)}.who b{font-size:20px;overflow-wrap:anywhere}.who small{display:block}.who strong{font-size:22px;font-weight:800;white-space:nowrap}
+textarea{font:inherit;color:inherit;width:100%;min-height:92px;border:0;border-radius:16px;padding:12px 14px;box-shadow:inset 0 0 0 2px #cdbfe6;resize:vertical;margin-top:6px}
+.sec{margin-top:40px}.note{padding:14px 0;border-bottom:1px solid var(--lav);overflow-wrap:anywhere}.note p{white-space:pre-line}.note .bar{margin-top:4px}.note button{min-height:44px;font-size:16px}
+.year{margin-top:22px;background:var(--pale);border-radius:24px;padding:18px 14px 22px}.year h3{padding:0 4px}
+.shelf{display:grid;grid-template-columns:repeat(4,1fr)}
+.spot{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;padding:18px 0 0;background:none;border-radius:0;min-height:0;text-align:center;font-size:16px}
+.spot .cov{width:88%;height:auto;aspect-ratio:2/3;border-radius:5px;font-size:12px;object-fit:cover;box-shadow:3px 0 6px #3b2d4f40}
+.spot .gap{width:88%;aspect-ratio:2/3;border:2px dashed #cdbfe6;border-radius:5px;display:grid;place-content:center;font-size:26px;color:#8d7da6}
+.spot span{display:block;width:100%;border-top:12px solid #cdb6ec;padding:6px 0 2px;box-shadow:0 -1px 0 #b79fdb inset;box-shadow:none;font-weight:700}
+.spot:nth-child(4n+1) span{border-top-left-radius:6px}.spot:nth-child(4n) span{border-top-right-radius:6px}
+.stars{display:flex;gap:6px}.stars button{flex:1;padding:0;font-size:30px;background:var(--pale);color:#a596bb}.stars .on{background:var(--rose);color:var(--ink)}
+.rate{color:#b83260;font-size:20px;letter-spacing:1px;white-space:nowrap}
 #err{position:sticky;bottom:12px;background:var(--ink);color:#fff;border-radius:16px;padding:14px 18px;margin-top:16px}#err:empty{display:none}
 .file{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.file:focus-visible+*{outline:3px solid #7a5bb0}
 @media(max-width:380px){nav button{font-size:15px;white-space:nowrap}}
@@ -55,6 +66,9 @@ img.cov{padding:0}
 <header><div class="in bar"><h1>Girls Book Club</h1><small id="count"></small></div><nav id="nav" aria-label="Steps" hidden><div class="in"></div></nav></header>
 <main class="in"><div id="app"><p>Loading...</p></div><p id="err" role="alert"></p></main>
 <script>
+// Phones keep old copies of this page. When version.txt is newer, load the new page once.
+const VERSION='2';
+const fresh=async()=>{try{const v=(await(await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();if(/^\d+$/.test(v)&&+v>+VERSION&&!location.search.includes('v='+v)&&!(S&&typing()))location.replace(location.pathname+'?v='+v+location.hash)}catch{}};
 const API=window.CLUB_API||'https://ftfcjezwizxnrevlflri.supabase.co/rest/v1/rpc/',KEY='sb_publishable_W3XVtYywriVygcFvQPtSNA_Oiqtln-b';
 const ZONES=['Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'];
 const PLACES=`South Korea|0
@@ -124,14 +138,14 @@ Wyoming|3`.split('\n').map(l=>l.split('|'));
 const $=s=>document.querySelector(s),app=$('#app'),esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
 const hash=location.hash.slice(1);if(hash)store.set('gbc-code',hash);
-let code=hash||store.get('gbc-code')||'',token=store.get('gbc-token'),S=null,step=-1,busy=false,mine=null,choice=null,all=false,found=null,edit=false,draft='',seq=0;
-const ERR={bad_link:'This link is not complete. Ask your friend to send the club link again.',bad_email:'Please check your email address.',bad_name:'Please enter a name of up to 20 letters.',bad_place:'Please choose where you live.',full:'The club is full (15 people).',three_books:'You already have 3 books. Remove one to add another.',book_chosen:'That book is already chosen for a month.',already_sent:'The invitation is already sent, so this can no longer change.',already_confirmed:'A friend already confirmed a time.',bad_time:'That time has passed. Please pick another.',old_month:'A new month has started. The page is up to date now.',bad_cover:'That photo did not work. Try another one.',bad_book:'Please enter a book title.'};
+let code=hash||store.get('gbc-code')||'',token=store.get('gbc-token'),S=null,step=-1,busy=false,mine=null,choice=null,all=false,found=null,edit=false,moving=false,openId=null,stars=0,draft='',seq=0;
+const ERR={bad_link:'This link is not complete. Ask your friend to send the club link again.',bad_email:'Please check your email address.',bad_name:'Please enter a name of up to 20 letters.',bad_place:'Please choose where you live.',full:'The club is full (15 people).',three_books:'You already have 3 books. Remove one to add another.',book_chosen:'That book is already chosen for a month.',already_sent:'The invitation is already sent, so this can no longer change.',already_confirmed:'A friend just changed the time. Here is the latest.',bad_time:'That time has passed. Please pick another.',old_month:'A new month has started. The page is up to date now.',bad_cover:'That photo did not work. Try another one.',bad_book:'Please enter a book title.',bad_note:'Please write up to 300 letters.',many_notes:'You already added 20 notes for this book.',bad_review:'Please choose 1 to 5 stars.',not_met:'You can rate this book after the meeting.'};
 const rpc=async(f,b)=>{let r;try{r=await fetch(API+f,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(b)})}catch{throw Error('No connection. Please try again.')}
  const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message}catch{}const e=Error(ERR[m]||'Something went wrong. Please try again.');e.code=m;throw e}return t?JSON.parse(t):null};
 const at=(iso,o,tz)=>new Intl.DateTimeFormat('en-US',{timeZone:tz||S.me.tz,...o}).format(new Date(iso));
 const day=(i,z)=>at(i,{weekday:'short',month:'short',day:'numeric'},z),hour=(i,z)=>at(i,{hour:'numeric'},z).replace(/\s/g,' ');
 const month=(d=S.month)=>at(d+'T12:00:00Z',{month:'long'},'UTC');
-const book=()=>S.books.find(b=>b.id===S.book_id),my=()=>S.books.filter(b=>b.by===S.me.id&&b.id!==S.book_id);
+const book=()=>S.books.find(b=>b.id===S.book_id),nextBook=()=>S.books.find(b=>b.id===S.next_book_id),ideas=()=>S.books.filter(b=>b.id!==S.book_id&&b.id!==S.next_book_id),my=()=>ideas().filter(b=>b.by===S.me.id),locked=()=>S.sent||S.updating;
 const nameOf=id=>S.members.find(m=>m.id===id)?.name,answered=()=>S.members.filter(m=>m.slots);
 const cov=(b,w=b.title)=>/^(https:\/\/covers\.openlibrary\.org\/|data:image\/jpeg;base64,|cover-[\w-]+\.png$)/.test(b.cover)?`<img class="cov" src="${esc(b.cover)}" alt="">`:`<div class="cov" aria-hidden="true">${esc(w)}</div>`;
 const list=a=>a.length?a.map(esc).join(', '):'Nobody yet';
@@ -149,37 +163,53 @@ books:()=>{const m=my();return `<h2 tabindex="-1">Books you want to read</h2><p 
  ${m.length<3?`<form id="find" class="stack"><label>Add a book<input name="q" maxlength="150" placeholder="Title" autocomplete="off" value="${esc(draft)}"></label><button class="wide">Search</button></form><div id="found" aria-live="polite">${results()}</div>`:''}
  <div class="stack"><button class="main" data-go="1">Next: see everyone's books</button></div>
  <div style="margin-top:36px;padding-top:16px;border-top:1px solid var(--lav)">${edit?`<form id="me" class="stack" style="margin-top:0" novalidate><label>Name<input name="nick" maxlength="20" autocomplete="nickname" value="${esc(S.me.name)}"></label><label>Where you live<select name="place">${PLACES.map(p=>`<option ${p[0]===S.me.place?'selected':''}>${p[0]}</option>`).join('')}</select></label><button class="wide">Save</button></form>`:`<div class="bar"><span><b>${esc(S.me.name)}</b><small style="display:block">${esc(S.me.place)}</small></span><button data-edit>Edit</button></div>`}</div>`},
-vote:()=>{const c=book(),r=S.books.filter(b=>b.id!==S.book_id).sort((a,b)=>b.votes.length-a.votes.length),top=r[0]?.votes.length||0;
- return `<h2 tabindex="-1">${c?`${month()}'s book`:`Choose ${month()}'s book`}</h2>
- ${c?`<div class="pick">${cov(c)}<div><b>${esc(c.title)}</b>${esc(c.author)}${S.sent?'':`<div class="row" style="margin-top:12px"><button data-choose="">Change</button></div>`}</div></div><div class="stack"><button class="main" data-go="2">Next: pick your times</button></div><h3 style="margin-top:36px">Ideas for later</h3>`:'<p class="soft">Vote for every book you would like. Then choose one together.</p>'}
- ${r.length?r.map(b=>{const on=b.votes.includes(S.me.id);return `<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<small style="display:block">Added by ${esc(nameOf(b.by)||'a friend')}. Votes: ${list(b.votes.map(nameOf).filter(Boolean))}</small><div class="row"><button data-vote="${b.id}" aria-pressed="${on}" aria-label="Vote for ${esc(b.title)}">${on?'Voted':'Vote'} (${b.votes.length})</button>${!c&&top&&b.votes.length===top?`<button data-choose="${b.id}" style="background:var(--ink);color:#fff">Choose for ${month()}</button>`:''}</div></div></div>`}).join(''):`<p style="margin-top:14px">No books here yet.</p><div class="stack"><button data-go="0">Add a book</button></div>`}
- ${c?'':'<div class="stack"><button data-go="2">Pick your times</button></div>'}`},
+vote:()=>{const c=book(),n=nextBook(),r=ideas().sort((a,b)=>b.votes.length-a.votes.length),top=r[0]?.votes.length||0,goal=!c?S.month:!n?S.next_month:null;
+ const card=(b,m,lock)=>`<div class="pick">${cov(b)}<div><small>${month(m)}</small><b>${esc(b.title)}</b>${esc(b.author)}${lock?'':`<div class="row" style="margin-top:12px"><button data-choose="" data-month="${m}" aria-label="Change ${month(m)}'s book">Change</button></div>`}</div></div>`;
+ return `<h2 tabindex="-1">${c?'Our books':`Choose ${month()}'s book`}</h2>
+ ${c?card(c,S.month,locked()):''}${c&&n?card(n,S.next_month,false):''}
+ ${c?`<h3 class="sec">${n?'Ideas for later':`Choose ${month(S.next_month)}'s book`}</h3>`:''}${goal?`<p class="soft" style="margin-top:6px">Vote for every book you would like. Then choose one together.</p>`:''}
+ ${r.length?r.map(b=>{const on=b.votes.includes(S.me.id);return `<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<small style="display:block">Added by ${esc(nameOf(b.by)||'a friend')}. Votes: ${list(b.votes.map(nameOf).filter(Boolean))}</small><div class="row"><button data-vote="${b.id}" aria-pressed="${on}" aria-label="Vote for ${esc(b.title)}">${on?'Voted':'Vote'} (${b.votes.length})</button>${goal&&top&&b.votes.length===top?`<button data-choose="${b.id}" data-month="${goal}" style="background:var(--ink);color:#fff">Choose for ${month(goal)}</button>`:''}</div></div></div>`}).join(''):`<p style="margin-top:14px">No books here yet.</p><div class="stack"><button data-go="0">Add a book</button></div>`}
+ <div class="stack"><button class="${c?'main':''}" data-go="2">Next: pick your times</button></div>`},
 times:()=>{mine??=new Set((S.members.find(m=>m.id===S.me.id).slots||[]).map(x=>+new Date(x)));const g={};for(const o of S.options||[])(g[at(o,{year:'numeric',month:'numeric',day:'numeric'},'Asia/Seoul')]??=[]).push(o);
  return `<h2 tabindex="-1">When can you join?</h2><p class="soft">Tap every start time that works. We meet for 60 minutes. Shown in your time (${esc(S.me.place)}).</p>
  ${Object.values(g).map(a=>`<div class="day"><h3>${day(a[0])}</h3><div class="slots">${a.map(o=>`<button data-slot="${o}" aria-pressed="${mine.has(+new Date(o))}">${hour(o)}</button>`).join('')}</div></div>`).join('')}
  <div class="stack"><button class="main" data-save>${mine.size?`Save ${mine.size} time${mine.size>1?'s':''}`:'None of these work'}</button></div>`},
 results:()=>{const a=answered(),wait=S.members.filter(m=>!m.slots).map(m=>m.name);
- if(S.slot){const c=book();return `<h2 tabindex="-1">${month()} meeting</h2><div class="final"><p>${day(S.slot)}</p><p class="big">${hour(S.slot)} your time</p><p>60 minutes</p><p>${S.sent?'The invitation is in your email.':'Everyone will get an email invitation with a Google Meet link within about 12 hours.'}</p>${S.sent&&/^https:\/\/meet\.google\.com\//.test(S.meet_url||'')?`<div class="stack"><a class="btn main" href="${esc(S.meet_url)}" target="_blank" rel="noopener">Open Google Meet</a></div>`:''}</div>
+ if(S.slot&&!moving){const c=book();return `<h2 tabindex="-1">${month()} meeting</h2><div class="final"><p>${day(S.slot)}</p><p class="big">${hour(S.slot)} your time</p><p>60 minutes</p><p>${S.sent?'The invitation is in your email.':S.updating?'This is a new time. Everyone will get an updated invitation within about 12 hours.':'Everyone will get an email invitation with a Google Meet link within about 12 hours.'}</p>${locked()&&/^https:\/\/meet\.google\.com\//.test(S.meet_url||'')?`<div class="stack"><a class="btn main" href="${esc(S.meet_url)}" target="_blank" rel="noopener">Open Google Meet</a></div>`:''}</div>
  ${c?`<div class="pick">${cov(c)}<div><b>${esc(c.title)}</b>${esc(c.author)}</div></div>`:''}
  <ul class="who" style="margin-top:20px">${S.members.map(m=>`<li><span><b>${esc(m.name)}</b><small>${esc(m.place)}, ${day(S.slot,m.tz)}</small></span><strong>${hour(S.slot,m.tz)}</strong></li>`).join('')}</ul>
- ${S.sent?'':`<div class="stack"><small>Confirmed by ${esc(S.confirmed_by||'a friend')}</small><button data-confirm="">Change the time</button></div>`}`}
- const o=(S.options||[]).map(t=>{const k=+new Date(t),y=a.filter(m=>m.slots.some(x=>+new Date(x)===k));return {t,y,n:a.filter(m=>!y.includes(m))}}).sort((x,y)=>y.y.length-x.y.length||new Date(x.t)-new Date(y.t)),good=o.filter(x=>x.y.length),show=all?good:good.slice(0,3);
+ <div class="stack"><small>Confirmed by ${esc(S.confirmed_by||'a friend')}</small><button ${locked()?'data-move':'data-confirm=""'}>Change the time</button></div>
+ ${c?notes(S.shelf.find(x=>x.id===c.id)):''}`}
+ const o=(S.options||[]).map(t=>{const k=+new Date(t),y=a.filter(m=>m.slots.some(x=>+new Date(x)===k));return {t,y,n:a.filter(m=>!y.includes(m))}}).sort((x,y)=>y.y.length-x.y.length||new Date(x.t)-new Date(y.t)),good=o.filter(x=>x.y.length&&!(moving&&+new Date(x.t)===+new Date(S.slot))),show=all?good:good.slice(0,3);
  if(!good.some(x=>x.t===choice))choice=null;
- return `<h2 tabindex="-1">Best times</h2><p class="soft">${a.length} of ${S.members.length} answered${wait.length?`. Waiting for ${list(wait)}`:''}</p>
- ${good.length?show.map(x=>`<button class="opt" data-pick="${x.t}" aria-pressed="${x.t===choice}"><b>${day(x.t)}, ${hour(x.t)}</b><em>${x.y.length===a.length?'Everyone who answered can join':`${x.y.length} of ${a.length} can join`}</em><span>Can: ${list(x.y.map(m=>m.name))}</span>${x.n.length?`<span>Can't: ${list(x.n.map(m=>m.name))}</span>`:''}</button>`).join(''):'<p style="margin-top:18px">No times picked yet.</p>'}
+ return `<h2 tabindex="-1">${moving?'Change the time':'Best times'}</h2>${moving?`<p>Now: <b>${day(S.slot)}, ${hour(S.slot)}</b></p>`:''}<p class="soft">${a.length} of ${S.members.length} answered${wait.length?`. Waiting for ${list(wait)}`:''}</p>
+ ${good.length?show.map(x=>`<button class="opt" data-pick="${x.t}" aria-pressed="${x.t===choice}"><b>${day(x.t)}, ${hour(x.t)}</b><em>${x.y.length===a.length?'Everyone who answered can join':`${x.y.length} of ${a.length} can join`}</em><span>Can: ${list(x.y.map(m=>m.name))}</span>${x.n.length?`<span>Can't: ${list(x.n.map(m=>m.name))}</span>`:''}</button>`).join(''):`<p style="margin-top:18px">${moving?'No other times yet. Ask friends to add more times.':'No times picked yet.'}</p>`}
  <div class="stack">${good.length>3?`<button data-all>${all?'Show top 3':`Show all ${good.length}`}</button>`:''}
- ${good.length?`<button class="main" ${choice?'':'disabled'} data-confirm="${choice||''}">${choice?`Confirm ${day(choice)}, ${hour(choice)}`:'Choose a time above'}</button><small>Confirming emails an invitation to ${S.members.length===1?'you only, because no friends have joined yet':`all ${S.members.length} members`}.</small>`:''}
- <button data-go="2">Change my times</button></div>`}};
+ ${good.length?`<button class="main" ${choice?'':'disabled'} data-confirm="${choice||''}">${choice?`${moving?'Change to':'Confirm'} ${day(choice)}, ${hour(choice)}`:'Choose a time above'}</button><small>${moving?'This emails the new time':'Confirming emails an invitation'} to ${S.members.length===1?'you only, because no friends have joined yet':`all ${S.members.length} members`}.</small>`:''}
+ <button data-go="2">Change my times</button>${moving?'<button data-stay>Keep the current time</button>':''}</div>`},
+shelf:()=>{if(openId){const b=S.shelf.find(x=>x.id===openId);if(b)return detail(b)}
+ const years=[...new Set([S.month.slice(0,4),...S.shelf.map(b=>b.month.slice(0,4))])].sort().reverse(),n=S.shelf.filter(b=>b.done).length;
+ return `<h2 tabindex="-1">Our bookshelf</h2><p class="soft">${n?`${n} book${n>1?'s':''} read together`:'Our first book is on the shelf. Tap it to add thoughts.'}</p>
+ ${years.map(y=>`<section class="year"><h3>${y}</h3><div class="shelf">${Array.from({length:12},(_,i)=>{const k=`${y}-${String(i+1).padStart(2,'0')}-01`,b=S.shelf.find(x=>x.month===k),l=month(k).slice(0,3);return b?`<button class="spot" data-open="${b.id}" aria-label="${month(k)}: ${esc(b.title)}">${cov(b)}<span>${l}</span></button>`:`<div class="spot"><div class="gap" aria-hidden="true">?</div><span>${l}</span></div>`}).join('')}</div></section>`).join('')}`}};
+const rate=n=>`<span class="rate" role="img" aria-label="${n} of 5 stars">${'\u2605'.repeat(n)}</span>`;
+const notes=b=>b?`<section class="sec"><h3>Things to talk about</h3><p class="soft" style="margin-top:6px">Add a question, a thought, or a line you loved.</p>
+ ${b.notes.map(x=>`<div class="note"><p>${esc(x.text)}</p><div class="bar"><small>${esc(nameOf(x.by)||'A friend')}</small>${x.by===S.me.id?`<button data-unnote="${x.id}" aria-label="Remove note">Remove</button>`:''}</div></div>`).join('')}
+ <form id="note" class="stack" data-book="${b.id}"><textarea name="text" maxlength="300" aria-label="Your question or thought"></textarea><button class="wide">Add</button></form></section>`:'';
+const detail=b=>{const mine=b.reviews.find(v=>v.by===S.me.id),avg=b.reviews.reduce((a,v)=>a+v.stars,0)/b.reviews.length,s=stars||mine?.stars||0;
+ return `<button data-shelf>Back to shelf</button><div class="pick">${cov(b)}<div><small>${month(b.month)} ${b.month.slice(0,4)}</small><h2 tabindex="-1" style="font-size:24px;margin:4px 0">${esc(b.title)}</h2>${esc(b.author)}${b.reviews.length?`<p style="margin-top:8px"><strong>${avg.toFixed(1)}</strong> of 5 stars</p>`:''}</div></div>
+ ${b.done?`<section class="sec"><h3>What did you think?</h3><form id="review" class="stack" data-book="${b.id}"><div class="stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(i=>`<button type="button" data-star="${i}" class="${i<=s?'on':''}" aria-label="${i} star${i>1?'s':''}" aria-current="${i===s}">\u2605</button>`).join('')}</div><label>In one line (optional)<input name="text" maxlength="140" value="${esc(mine?.text)}"></label><button class="main">${mine?'Update':'Save'}</button></form>
+ ${b.reviews.map(v=>`<div class="note"><div class="bar"><b>${esc(nameOf(v.by)||'A friend')}</b>${rate(v.stars)}</div>${v.text?`<p>${esc(v.text)}</p>`:''}</div>`).join('')}</section>`:'<p class="soft" style="margin-top:18px">Stars open after we meet.</p>'}${notes(b)}`};
 const results=()=>found==null?'':found==='wait'?'<p style="margin-top:16px">Searching...</p>':`${found.map((b,i)=>`<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<div class="row"><button data-add="${i}" aria-label="Add ${esc(b.title)}">Add</button></div></div></div>`).join('')}
  <form id="manual" class="stack"><h3>${found.length?'Not in the list?':'No match. Add it yourself.'}</h3><label>Title<input name="t" maxlength="150" value="${esc(draft)}"></label><label>Author<input name="a" maxlength="100"></label><label class="btn wide" style="border-radius:16px;min-height:54px">Add cover photo (optional)<input class="file" type="file" name="c" accept="image/*"></label><small id="fn"></small><button class="wide">Add this book</button></form>`;
-const KEYS=['books','vote','times','results'],TAB=['My books','Vote','Times','Results'];
+const KEYS=['books','vote','times','results','shelf'],TAB=['Books','Vote','Times','Results','Shelf'];
 const render=(focus)=>{$('#count').textContent=count();$('#nav').hidden=!S;
  if(S)$('#nav .in').innerHTML=TAB.map((t,i)=>`<button data-go="${i}" ${i===step?'aria-current="step"':''}>${t}</button>`).join('');
  app.innerHTML=S?V[KEYS[step]]():V.join();if(focus){scrollTo(0,0);$('h2')?.focus({preventScroll:true})}};
-const go=i=>{step=i;edit=false;mine=null;found=null;draft='';all=false;$('#err').textContent='';render(true)};
+const go=i=>{step=i;edit=false;moving=false;openId=null;stars=0;mine=null;found=null;draft='';all=false;$('#err').textContent='';render(true)};
 const start=()=>S.slot?3:!my().length&&!S.book_id?0:!my().length&&!store.get('gbc-seen')?0:!S.book_id?1:!S.members.find(m=>m.id===S.me.id).slots?2:3;
 const out=()=>{token=null;S=null;store.set('gbc-token',null)};
-const load=async()=>{const n=++seq,d=await rpc('club_state',{p_token:token});if(n===seq){if(S&&S.month!==d.month)mine=null;S=d}};
+const covers={};
+const load=async()=>{const n=++seq,d=await rpc('club_home',{p_token:token,p_known:Object.keys(covers)});if(n===seq){for(const b of [...d.books,...d.shelf]){if(b.cover!=null)covers[b.id]=b.cover;b.cover=covers[b.id]||''}if(S&&S.month!==d.month)mine=null;S=d}};
 const act=async(f,then)=>{if(busy)return;busy=true;$('#err').textContent='';let e0;try{await f()}catch(e){e0=e}
  try{if(token)await load()}catch(e){if(e.code==='signed_out'){out()}e0??=e}
  busy=false;if(!e0&&then)then();else if(S||!$('#join'))render();if(e0)$('#err').textContent=e0.message};
@@ -189,11 +219,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(d.rm)act(()=>rpc('club_remove_book',{p_token:token,p_book:d.rm}))
  else if(d.add)add(found[+d.add])
  else if(d.vote)act(()=>rpc('club_vote',{p_token:token,p_book:d.vote,p_on:b.getAttribute('aria-pressed')!=='true'}))
- else if(d.choose!=null)act(()=>rpc('club_choose_book',{p_token:token,p_month:S.month,p_book:d.choose||null}),()=>render(true))
+ else if(d.choose!=null)act(()=>rpc('club_choose_book',{p_token:token,p_month:d.month,p_book:d.choose||null}),()=>render(true))
  else if(d.slot){const k=+new Date(d.slot);mine.has(k)?mine.delete(k):mine.add(k);render();document.querySelector(`[data-slot="${d.slot}"]`).focus({preventScroll:true})}
  else if(d.save!=null)act(()=>rpc('club_set_times',{p_token:token,p_month:S.month,p_slots:[...mine].map(x=>new Date(x).toISOString())}),()=>go(3))
  else if(d.pick){choice=d.pick;render();document.querySelector(`[data-pick="${choice}"]`).focus({preventScroll:true})}
  else if(d.all!=null){all=!all;render()}
+ else if(d.open){openId=d.open;stars=0;render(true)}
+ else if(d.shelf!=null){openId=null;render(true)}
+ else if(d.star){stars=+d.star;document.querySelectorAll('[data-star]').forEach(x=>{x.className=+x.dataset.star<=stars?'on':'';x.setAttribute('aria-current',+x.dataset.star===stars)})}
+ else if(d.unnote)act(()=>rpc('club_remove_note',{p_token:token,p_note:d.unnote}))
+ else if(d.move!=null){moving=true;choice=null;render(true)}
+ else if(d.stay!=null){moving=false;render(true)}
+ else if(d.confirm&&moving){const from=S.slot;act(()=>rpc('club_move_time',{p_token:token,p_month:S.month,p_from:from,p_slot:d.confirm}),()=>{moving=false;render(true)})}
  else if(d.confirm!=null)act(()=>rpc('club_confirm',{p_token:token,p_month:S.month,p_slot:d.confirm||null}),()=>render(true))});
 const add=b=>act(()=>rpc('club_add_book',{p_token:token,p_title:b.title,p_author:b.author,p_cover:b.cover}),()=>{found=null;draft='';render()});
 const shrink=async f=>{const u=URL.createObjectURL(f),i=new Image();i.src=u;try{await i.decode()}catch{throw Error(ERR.bad_cover)}const q=Math.min(1,300/i.naturalWidth,450/i.naturalHeight),c=document.createElement('canvas');c.width=i.naturalWidth*q;c.height=i.naturalHeight*q;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.8)};
@@ -202,13 +239,16 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
  if(f.id==='join'){const p=PLACES.find(x=>x[0]===v('place'));
   if(!v('nick'))return $('#err').textContent=ERR.bad_name;if(!p)return $('#err').textContent=ERR.bad_place;
   act(async()=>{token=await rpc('club_join',{p_code:code,p_email:v('email'),p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]});store.set('gbc-token',token)},()=>go(start()))}
+ if(f.id==='note'){const x=v('text');if(!x)return $('#err').textContent=ERR.bad_note;act(()=>rpc('club_add_note',{p_token:token,p_book:f.dataset.book,p_text:x}))}
+ if(f.id==='review'){const n=stars||S.shelf.find(b=>b.id===f.dataset.book)?.reviews.find(x=>x.by===S.me.id)?.stars;if(!n)return $('#err').textContent=ERR.bad_review;act(()=>rpc('club_review',{p_token:token,p_book:f.dataset.book,p_stars:n,p_text:v('text')}),()=>{stars=0;render()})}
  if(f.id==='me'){const p=PLACES.find(x=>x[0]===v('place'));if(!v('nick'))return $('#err').textContent=ERR.bad_name;act(()=>rpc('club_update_me',{p_token:token,p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]}),()=>{edit=false;render()})}
  if(f.id==='find'){const q=draft=v('q');if(!q)return;found='wait';$('#found').innerHTML=results();let r=[];
   try{const x=await fetch('https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});r=(await x.json()).docs.map(d=>({title:String(d.title).slice(0,150),author:String(d.author_name?.[0]||'').slice(0,100),cover:Number.isInteger(d.cover_i)&&d.cover_i>0?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}))}catch{}
   if(draft===q&&$('#found')){found=r;$('#found').innerHTML=results()}}
  if(f.id==='manual'){const t=v('t'),a=v('a'),c=f.elements.c.files[0];if(!t)return $('#err').textContent=ERR.bad_book;let cover='';try{if(c)cover=await shrink(c)}catch(x){return $('#err').textContent=x.message}add({title:t,author:a,cover})}});
 // Friends' changes show up on their own, except while someone is typing or picking.
-const tick=async()=>{if(!S||busy||document.hidden||step===0||step===2)return;const was=JSON.stringify({...S,now:0});try{await load();if(!busy&&JSON.stringify({...S,now:0})!==was)render()}catch{}};
-setInterval(tick,15000);document.addEventListener('visibilitychange',tick);
+const typing=()=>stars||[...document.querySelectorAll('main input,main textarea')].some(x=>x===document.activeElement||x.value!==x.defaultValue);
+const tick=async()=>{if(!S||busy||document.hidden||step===0||step===2||typing())return;const was=JSON.stringify({...S,now:0});try{await load();if(!busy&&!typing()&&JSON.stringify({...S,now:0})!==was)render()}catch{}};
+setInterval(tick,15000);document.addEventListener('visibilitychange',()=>{tick();if(!document.hidden)fresh()});fresh();
 (async()=>{if(token){try{await load();step=start()}catch(e){if(e.code==='signed_out')out();else{app.innerHTML='<h2>Could not load</h2><div class="stack"><button onclick="location.reload()">Try again</button></div>';$('#err').textContent=e.message;return}}}render()})();
 </script></body></html>
