@@ -58,6 +58,10 @@ textarea{font:inherit;color:inherit;width:100%;min-height:92px;border:0;border-r
 .spot:nth-child(4n+1) span{border-top-left-radius:6px}.spot:nth-child(4n) span{border-top-right-radius:6px}
 .stars{display:flex;gap:6px}.stars button{flex:1;padding:0;font-size:30px;background:var(--pale);color:#a596bb}.stars .on{background:var(--rose);color:var(--ink)}
 .rate{color:#b83260;font-size:20px;letter-spacing:1px;white-space:nowrap}
+.cv,.info{background:none;padding:0;min-height:0;border-radius:8px;font-weight:500;text-align:left;display:block;width:100%}
+.info b{font-weight:800}.genre{display:inline-block;background:var(--mint);border-radius:10px;padding:3px 10px;font-size:16px;font-weight:700;margin-top:6px}.info u{display:block;font-size:16px;font-weight:700;margin-top:6px;text-underline-offset:3px}
+dialog{border:0;border-radius:24px;padding:22px 20px;width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 40px);box-sizing:border-box;color:inherit;overflow:auto}dialog::backdrop{background:#3b2d4f99}
+dialog .book{border:0;padding:0}dialog h2{font-size:24px;margin:0 0 4px;overflow-wrap:anywhere}.about{white-space:pre-line;overflow-wrap:anywhere;font-size:19px;line-height:1.5}
 #err{position:sticky;bottom:12px;background:var(--ink);color:#fff;border-radius:16px;padding:14px 18px;margin-top:16px}#err:empty{display:none}
 .file{position:absolute;opacity:0;width:1px;height:1px;min-height:0}.file:focus-visible+*{outline:3px solid #7a5bb0}
 @media(max-width:380px){nav button{font-size:15px;white-space:nowrap}}
@@ -65,9 +69,10 @@ textarea{font:inherit;color:inherit;width:100%;min-height:92px;border:0;border-r
 </style></head><body>
 <header><div class="in bar"><h1>Girls Book Club</h1><small id="count"></small></div><nav id="nav" aria-label="Steps" hidden><div class="in"></div></nav></header>
 <main class="in"><div id="app"><p>Loading...</p></div><p id="err" role="alert"></p></main>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
 <script>
 // Phones keep old copies of this page. When version.txt is newer, load the new page once.
-const VERSION='2';
+const VERSION='3';
 const fresh=async()=>{try{const v=(await(await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();if(/^\d+$/.test(v)&&+v>+VERSION&&!location.search.includes('v='+v)&&!(S&&typing()))location.replace(location.pathname+'?v='+v+location.hash)}catch{}};
 const API=window.CLUB_API||'https://ftfcjezwizxnrevlflri.supabase.co/rest/v1/rpc/',KEY='sb_publishable_W3XVtYywriVygcFvQPtSNA_Oiqtln-b';
 const ZONES=['Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'];
@@ -139,7 +144,7 @@ const $=s=>document.querySelector(s),app=$('#app'),esc=x=>String(x??'').replace(
 const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
 const hash=location.hash.slice(1);if(hash)store.set('gbc-code',hash);
 let code=hash||store.get('gbc-code')||'',token=store.get('gbc-token'),S=null,step=-1,busy=false,mine=null,choice=null,all=false,found=null,edit=false,moving=false,openId=null,stars=0,draft='',seq=0;
-const ERR={bad_link:'This link is not complete. Ask your friend to send the club link again.',bad_email:'Please check your email address.',bad_name:'Please enter a name of up to 20 letters.',bad_place:'Please choose where you live.',full:'The club is full (15 people).',three_books:'You already have 3 books. Remove one to add another.',book_chosen:'That book is already chosen for a month.',already_sent:'The invitation is already sent, so this can no longer change.',already_confirmed:'A friend just changed the time. Here is the latest.',bad_time:'That time has passed. Please pick another.',old_month:'A new month has started. The page is up to date now.',bad_cover:'That photo did not work. Try another one.',bad_book:'Please enter a book title.',bad_note:'Please write up to 300 letters.',many_notes:'You already added 20 notes for this book.',bad_review:'Please choose 1 to 5 stars.',not_met:'You can rate this book after the meeting.'};
+const ERR={bad_link:'This link is not complete. Ask your friend to send the club link again.',bad_email:'Please check your email address.',bad_name:'Please enter a name of up to 20 letters.',bad_place:'Please choose where you live.',full:'The club is full (15 people).',three_books:'You already have 3 books. Remove one to add another.',book_chosen:'That book is already chosen for a month.',already_sent:'The invitation is already sent, so this can no longer change.',already_confirmed:'A friend just changed the time. Here is the latest.',bad_time:'That time has passed. Please pick another.',old_month:'A new month has started. The page is up to date now.',bad_cover:'That photo did not work. Try another one.',bad_book:'Please enter a book title.',bad_note:'Please write up to 300 letters.',many_notes:'You already added 20 notes for this book.',bad_review:'Please choose 1 to 5 stars.',bad_about:'That is too long. Please make it shorter.',gone_book:'That book was removed.',not_met:'You can rate this book after the meeting.'};
 const rpc=async(f,b)=>{let r;try{r=await fetch(API+f,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(b)})}catch{throw Error('No connection. Please try again.')}
  const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message}catch{}const e=Error(ERR[m]||'Something went wrong. Please try again.');e.code=m;throw e}return t?JSON.parse(t):null};
 const at=(iso,o,tz)=>new Intl.DateTimeFormat('en-US',{timeZone:tz||S.me.tz,...o}).format(new Date(iso));
@@ -148,6 +153,7 @@ const month=(d=S.month)=>at(d+'T12:00:00Z',{month:'long'},'UTC');
 const book=()=>S.books.find(b=>b.id===S.book_id),nextBook=()=>S.books.find(b=>b.id===S.next_book_id),ideas=()=>S.books.filter(b=>b.id!==S.book_id&&b.id!==S.next_book_id),my=()=>ideas().filter(b=>b.by===S.me.id),locked=()=>S.sent||S.updating;
 const nameOf=id=>S.members.find(m=>m.id===id)?.name,answered=()=>S.members.filter(m=>m.slots);
 const cov=(b,w=b.title)=>/^(https:\/\/covers\.openlibrary\.org\/|data:image\/jpeg;base64,|cover-[\w-]+\.png$)/.test(b.cover)?`<img class="cov" src="${esc(b.cover)}" alt="">`:`<div class="cov" aria-hidden="true">${esc(w)}</div>`;
+const pic=(b,k)=>`<button class="cv" data-info="${k}" tabindex="-1" aria-hidden="true">${cov(b)}</button>`,info=(b,k)=>`<button class="info" data-info="${k}"><b>${esc(b.title)}</b>${esc(b.author)}${b.genre?`<br><span class="genre">${esc(b.genre)}</span>`:''}<u>About this book</u></button>`;
 const list=a=>a.length?a.map(esc).join(', '):'Nobody yet';
 const count=()=>{const t=new Date(),k=Date.UTC(t.getFullYear(),t.getMonth(),t.getDate());
  if(S?.slot){const p=S.me.tz,f=x=>Date.parse(new Intl.DateTimeFormat('en-CA',{timeZone:p}).format(x)),n=Math.round((f(new Date(S.slot))-f(new Date()))/864e5);return n<1?'Today!':n===1?'Tomorrow!':n+' days to go'}
@@ -159,16 +165,16 @@ join:()=>{const kr=Intl.DateTimeFormat().resolvedOptions().timeZone==='Asia/Seou
  <label>Where you live<select name="place"><option value="">Choose</option>${PLACES.map((p,i)=>`<option ${kr&&!i?'selected':''}>${p[0]}</option>`).join('')}</select></label>
  <button class="main">Join</button></form>`},
 books:()=>{const m=my();return `<h2 tabindex="-1">Books you want to read</h2><p class="soft">${m.length} of 3 added</p>
- ${m.map(b=>`<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<div class="row"><button data-rm="${b.id}" aria-label="Remove ${esc(b.title)}">Remove</button></div></div></div>`).join('')}
+ ${m.map(b=>`<div class="book">${pic(b,b.id)}<div>${info(b,b.id)}<div class="row"><button data-rm="${b.id}" aria-label="Remove ${esc(b.title)}">Remove</button></div></div></div>`).join('')}
  ${m.length<3?`<form id="find" class="stack"><label>Add a book<input name="q" maxlength="150" placeholder="Title" autocomplete="off" value="${esc(draft)}"></label><button class="wide">Search</button></form><div id="found" aria-live="polite">${results()}</div>`:''}
  <div class="stack"><button class="main" data-go="1">Next: see everyone's books</button></div>
  <div style="margin-top:36px;padding-top:16px;border-top:1px solid var(--lav)">${edit?`<form id="me" class="stack" style="margin-top:0" novalidate><label>Name<input name="nick" maxlength="20" autocomplete="nickname" value="${esc(S.me.name)}"></label><label>Where you live<select name="place">${PLACES.map(p=>`<option ${p[0]===S.me.place?'selected':''}>${p[0]}</option>`).join('')}</select></label><button class="wide">Save</button></form>`:`<div class="bar"><span><b>${esc(S.me.name)}</b><small style="display:block">${esc(S.me.place)}</small></span><button data-edit>Edit</button></div>`}</div>`},
 vote:()=>{const c=book(),n=nextBook(),r=ideas().sort((a,b)=>b.votes.length-a.votes.length),top=r[0]?.votes.length||0,goal=!c?S.month:!n?S.next_month:null;
- const card=(b,m,lock)=>`<div class="pick">${cov(b)}<div><small>${month(m)}</small><b>${esc(b.title)}</b>${esc(b.author)}${lock?'':`<div class="row" style="margin-top:12px"><button data-choose="" data-month="${m}" aria-label="Change ${month(m)}'s book">Change</button></div>`}</div></div>`;
+ const card=(b,m,lock)=>`<div class="pick">${pic(b,b.id)}<div><small>${month(m)}</small>${info(b,b.id)}${lock?'':`<div class="row" style="margin-top:12px"><button data-choose="" data-month="${m}" aria-label="Change ${month(m)}'s book">Change</button></div>`}</div></div>`;
  return `<h2 tabindex="-1">${c?'Our books':`Choose ${month()}'s book`}</h2>
  ${c?card(c,S.month,locked()):''}${c&&n?card(n,S.next_month,false):''}
  ${c?`<h3 class="sec">${n?'Ideas for later':`Choose ${month(S.next_month)}'s book`}</h3>`:''}${goal?`<p class="soft" style="margin-top:6px">Vote for every book you would like. Then choose one together.</p>`:''}
- ${r.length?r.map(b=>{const on=b.votes.includes(S.me.id);return `<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<small style="display:block">Added by ${esc(nameOf(b.by)||'a friend')}. Votes: ${list(b.votes.map(nameOf).filter(Boolean))}</small><div class="row"><button data-vote="${b.id}" aria-pressed="${on}" aria-label="Vote for ${esc(b.title)}">${on?'Voted':'Vote'} (${b.votes.length})</button>${goal&&top&&b.votes.length===top?`<button data-choose="${b.id}" data-month="${goal}" style="background:var(--ink);color:#fff">Choose for ${month(goal)}</button>`:''}</div></div></div>`}).join(''):`<p style="margin-top:14px">No books here yet.</p><div class="stack"><button data-go="0">Add a book</button></div>`}
+ ${r.length?r.map(b=>{const on=b.votes.includes(S.me.id);return `<div class="book">${pic(b,b.id)}<div>${info(b,b.id)}<small style="display:block">Added by ${esc(nameOf(b.by)||'a friend')}. Votes: ${list(b.votes.map(nameOf).filter(Boolean))}</small><div class="row"><button data-vote="${b.id}" aria-pressed="${on}" aria-label="Vote for ${esc(b.title)}">${on?'Voted':'Vote'} (${b.votes.length})</button>${goal&&top&&b.votes.length===top?`<button data-choose="${b.id}" data-month="${goal}" style="background:var(--ink);color:#fff">Choose for ${month(goal)}</button>`:''}</div></div></div>`}).join(''):`<p style="margin-top:14px">No books here yet.</p><div class="stack"><button data-go="0">Add a book</button></div>`}
  <div class="stack"><button class="${c?'main':''}" data-go="2">Next: pick your times</button></div>`},
 times:()=>{mine??=new Set((S.members.find(m=>m.id===S.me.id).slots||[]).map(x=>+new Date(x)));const g={};for(const o of S.options||[])(g[at(o,{year:'numeric',month:'numeric',day:'numeric'},'Asia/Seoul')]??=[]).push(o);
  return `<h2 tabindex="-1">When can you join?</h2><p class="soft">Tap every start time that works. We meet for 60 minutes. Shown in your time (${esc(S.me.place)}).</p>
@@ -176,7 +182,7 @@ times:()=>{mine??=new Set((S.members.find(m=>m.id===S.me.id).slots||[]).map(x=>+
  <div class="stack"><button class="main" data-save>${mine.size?`Save ${mine.size} time${mine.size>1?'s':''}`:'None of these work'}</button></div>`},
 results:()=>{const a=answered(),wait=S.members.filter(m=>!m.slots).map(m=>m.name);
  if(S.slot&&!moving){const c=book();return `<h2 tabindex="-1">${month()} meeting</h2><div class="final"><p>${day(S.slot)}</p><p class="big">${hour(S.slot)} your time</p><p>60 minutes</p><p>${S.sent?'The invitation is in your email.':S.updating?'This is a new time. Everyone will get an updated invitation within about 12 hours.':'Everyone will get an email invitation with a Google Meet link within about 12 hours.'}</p>${locked()&&/^https:\/\/meet\.google\.com\//.test(S.meet_url||'')?`<div class="stack"><a class="btn main" href="${esc(S.meet_url)}" target="_blank" rel="noopener">Open Google Meet</a></div>`:''}</div>
- ${c?`<div class="pick">${cov(c)}<div><b>${esc(c.title)}</b>${esc(c.author)}</div></div>`:''}
+ ${c?`<div class="pick">${pic(c,c.id)}<div>${info(c,c.id)}</div></div>`:''}
  <ul class="who" style="margin-top:20px">${S.members.map(m=>`<li><span><b>${esc(m.name)}</b><small>${esc(m.place)}, ${day(S.slot,m.tz)}</small></span><strong>${hour(S.slot,m.tz)}</strong></li>`).join('')}</ul>
  <div class="stack"><small>Confirmed by ${esc(S.confirmed_by||'a friend')}</small><button ${locked()?'data-move':'data-confirm=""'}>Change the time</button></div>
  ${c?notes(S.shelf.find(x=>x.id===c.id)):''}`}
@@ -196,11 +202,23 @@ const notes=b=>b?`<section class="sec"><h3>Things to talk about</h3><p class="so
  ${b.notes.map(x=>`<div class="note"><p>${esc(x.text)}</p><div class="bar"><small>${esc(nameOf(x.by)||'A friend')}</small>${x.by===S.me.id?`<button data-unnote="${x.id}" aria-label="Remove note">Remove</button>`:''}</div></div>`).join('')}
  <form id="note" class="stack" data-book="${b.id}"><textarea name="text" maxlength="300" aria-label="Your question or thought"></textarea><button class="wide">Add</button></form></section>`:'';
 const detail=b=>{const mine=b.reviews.find(v=>v.by===S.me.id),avg=b.reviews.reduce((a,v)=>a+v.stars,0)/b.reviews.length,s=stars||mine?.stars||0;
- return `<button data-shelf>Back to shelf</button><div class="pick">${cov(b)}<div><small>${month(b.month)} ${b.month.slice(0,4)}</small><h2 tabindex="-1" style="font-size:24px;margin:4px 0">${esc(b.title)}</h2>${esc(b.author)}${b.reviews.length?`<p style="margin-top:8px"><strong>${avg.toFixed(1)}</strong> of 5 stars</p>`:''}</div></div>
+ return `<button data-shelf>Back to shelf</button><div class="pick">${cov(b)}<div><small>${month(b.month)} ${b.month.slice(0,4)}</small><h2 tabindex="-1" style="font-size:24px;margin:4px 0">${esc(b.title)}</h2>${esc(b.author)}${b.reviews.length?`<p style="margin-top:8px"><strong>${avg.toFixed(1)}</strong> of 5 stars</p>`:''}</div></div><div class="stack"><button data-info="${b.id}">About this book</button></div>
  ${b.done?`<section class="sec"><h3>What did you think?</h3><form id="review" class="stack" data-book="${b.id}"><div class="stars" role="group" aria-label="Stars">${[1,2,3,4,5].map(i=>`<button type="button" data-star="${i}" class="${i<=s?'on':''}" aria-label="${i} star${i>1?'s':''}" aria-current="${i===s}">\u2605</button>`).join('')}</div><label>In one line (optional)<input name="text" maxlength="140" value="${esc(mine?.text)}"></label><button class="main">${mine?'Update':'Save'}</button></form>
  ${b.reviews.map(v=>`<div class="note"><div class="bar"><b>${esc(nameOf(v.by)||'A friend')}</b>${rate(v.stars)}</div>${v.text?`<p>${esc(v.text)}</p>`:''}</div>`).join('')}</section>`:'<p class="soft" style="margin-top:18px">Stars open after we meet.</p>'}${notes(b)}`};
-const results=()=>found==null?'':found==='wait'?'<p style="margin-top:16px">Searching...</p>':`${found.map((b,i)=>`<div class="book">${cov(b)}<div><b>${esc(b.title)}</b>${esc(b.author)}<div class="row"><button data-add="${i}" aria-label="Add ${esc(b.title)}">Add</button></div></div></div>`).join('')}
- <form id="manual" class="stack"><h3>${found.length?'Not in the list?':'No match. Add it yourself.'}</h3><label>Title<input name="t" maxlength="150" value="${esc(draft)}"></label><label>Author<input name="a" maxlength="100"></label><label class="btn wide" style="border-radius:16px;min-height:54px">Add cover photo (optional)<input class="file" type="file" name="c" accept="image/*"></label><small id="fn"></small><button class="wide">Add this book</button></form>`;
+const results=()=>found==null?'':found==='wait'?'<p style="margin-top:16px">Searching...</p>':`${found.map((b,i)=>`<div class="book">${pic(b,i)}<div>${info(b,i)}<div class="row"><button data-add="${i}" aria-label="Add ${esc(b.title)}">Add</button></div></div></div>`).join('')}
+ <form id="manual" class="stack"><h3>${found.length?'Not in the list?':'No match. Add it yourself.'}</h3><label>Title<input name="t" maxlength="150" value="${esc(draft)}"></label><label>Author<input name="a" maxlength="100"></label><label>What is it about? (optional)<textarea name="s" maxlength="700"></textarea></label><label class="btn wide" style="border-radius:16px;min-height:54px">Add cover photo (optional)<input class="file" type="file" name="c" accept="image/*"></label><small id="fn"></small><button class="wide">Add this book</button></form>`;
+const dlg=$('#dlg');let cur=null,writing=false;
+const anyBook=k=>S.books.find(b=>b.id===k)||S.shelf.find(b=>b.id===k)||(found?.[k]);
+const about=()=>{const b=anyBook(cur);if(!b)return dlg.close();
+ dlg.innerHTML=`<div class="book">${cov(b)}<div><h2 id="dt" tabindex="-1">${esc(b.title)}</h2>${esc(b.author)}${b.genre&&!writing?`<br><span class="genre">${esc(b.genre)}</span>`:''}</div></div>
+ ${writing?`<form id="about" class="stack"><label>Genre<input name="g" maxlength="60" value="${esc(b.genre)}"></label><label>What is it about?<textarea name="x" maxlength="700" style="min-height:180px">${esc(b.about)}</textarea></label><button class="main">Save</button><button type="button" data-write="">Cancel</button></form>`
+ :`<p class="about" style="margin-top:18px" aria-live="polite">${b.wait?'Loading...':b.about?esc(b.about):b.id?'No summary yet. One is usually added within about 12 hours.':'No summary found. If you add this book, one is usually added within about 12 hours.'}</p><div class="stack">${b.id?'':'<button class="main" data-add="'+cur+'">Add this book</button>'}<button data-close>Close</button>${b.id?`<button data-write="1" style="background:none;text-decoration:underline">${b.about?'Edit':'Write one'}</button>`:''}</div>`}<p role="alert" id="derr"></p>`};
+const GENRES='Romance,Fantasy,Science fiction,Mystery,Thriller,Horror,Historical fiction,Graphic novels,Poetry,Humor,Memoir,Biography,Self-help,Psychology,Philosophy,Business,Economics,Politics,History,Science,Religion,Travel,Cooking,Art,Classics,Fiction,Nonfiction'.split(',');
+const genre=a=>{const t=(Array.isArray(a)?a:[]).map(x=>String(x).toLowerCase());return GENRES.filter(g=>t.some(x=>x===g.toLowerCase()||x.startsWith(g.toLowerCase()+',')||x.startsWith(g.toLowerCase()+' ('))).slice(0,2).join(', ')};
+const tidy=d=>{let t=String(d?.value??(typeof d==='string'?d:'')).split(/\r?\n-{3,}|\(\[source|\[source|\nSource:/i)[0].replace(/<[^>]*>/g,'').replace(/\[([^\]]*)\](\([^)]*\)|\[\d+\])/g,'$1').replace(/[*_]{1,3}/g,'').replace(/\s*\n\s*/g,'\n').trim();if(t.length>600){t=t.slice(0,600);const i=Math.max(t.lastIndexOf('. '),t.lastIndexOf('.\n'));t=i>200?t.slice(0,i+1):t.slice(0,t.lastIndexOf(' '))+'...'}return t};
+// Search results only hold the title. The summary comes from the book's own page.
+const look=b=>b.key?b.job??=(async()=>{b.wait=true;try{const r=await fetch('https://openlibrary.org'+b.key+'.json',{signal:AbortSignal.timeout(8000)});if(r.ok)b.about=tidy((await r.json()).description)}catch{}b.wait=false})():null;
+dlg.addEventListener('click',e=>{if(e.target===dlg&&!writing)dlg.close()});dlg.addEventListener('close',()=>{cur=null;writing=false});
 const KEYS=['books','vote','times','results','shelf'],TAB=['Books','Vote','Times','Results','Shelf'];
 const render=(focus)=>{$('#count').textContent=count();$('#nav').hidden=!S;
  if(S)$('#nav .in').innerHTML=TAB.map((t,i)=>`<button data-go="${i}" ${i===step?'aria-current="step"':''}>${t}</button>`).join('');
@@ -214,10 +232,13 @@ const act=async(f,then)=>{if(busy)return;busy=true;$('#err').textContent='';let 
  try{if(token)await load()}catch(e){if(e.code==='signed_out'){out()}e0??=e}
  busy=false;if(!e0&&then)then();else if(S||!$('#join'))render();if(e0)$('#err').textContent=e0.message};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
- if(d.go!=null){store.set('gbc-seen','1');act(async()=>{},()=>go(+d.go))}
+ if(d.info!=null){cur=d.info;writing=false;const b=anyBook(cur),k=cur;if(!b)return;const p=look(b);about();dlg.showModal();dlg.scrollTop=0;$('#dt').focus();p?.then(()=>{if(cur===k&&!writing&&anyBook(k)===b)about()})}
+ else if(d.close!=null)dlg.close()
+ else if(d.write!=null){writing=!!d.write;about();(writing?$('#about input'):$('#dt')).focus()}
+ else if(d.go!=null){store.set('gbc-seen','1');act(async()=>{},()=>go(+d.go))}
  else if(d.edit!=null){edit=true;render();$('#me input').focus()}
  else if(d.rm)act(()=>rpc('club_remove_book',{p_token:token,p_book:d.rm}))
- else if(d.add)add(found[+d.add])
+ else if(d.add){const b=found[+d.add];dlg.close();add(b)}
  else if(d.vote)act(()=>rpc('club_vote',{p_token:token,p_book:d.vote,p_on:b.getAttribute('aria-pressed')!=='true'}))
  else if(d.choose!=null)act(()=>rpc('club_choose_book',{p_token:token,p_month:d.month,p_book:d.choose||null}),()=>render(true))
  else if(d.slot){const k=+new Date(d.slot);mine.has(k)?mine.delete(k):mine.add(k);render();document.querySelector(`[data-slot="${d.slot}"]`).focus({preventScroll:true})}
@@ -232,7 +253,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(d.stay!=null){moving=false;render(true)}
  else if(d.confirm&&moving){const from=S.slot;act(()=>rpc('club_move_time',{p_token:token,p_month:S.month,p_from:from,p_slot:d.confirm}),()=>{moving=false;render(true)})}
  else if(d.confirm!=null)act(()=>rpc('club_confirm',{p_token:token,p_month:S.month,p_slot:d.confirm||null}),()=>render(true))});
-const add=b=>act(()=>rpc('club_add_book',{p_token:token,p_title:b.title,p_author:b.author,p_cover:b.cover}),()=>{found=null;draft='';render()});
+const add=b=>act(async()=>{await look(b);return rpc('club_add_book',{p_token:token,p_title:b.title,p_author:b.author,p_cover:b.cover,p_genre:b.genre||'',p_about:b.about||''})},()=>{found=null;draft='';render()});
 const shrink=async f=>{const u=URL.createObjectURL(f),i=new Image();i.src=u;try{await i.decode()}catch{throw Error(ERR.bad_cover)}const q=Math.min(1,300/i.naturalWidth,450/i.naturalHeight),c=document.createElement('canvas');c.width=i.naturalWidth*q;c.height=i.naturalHeight*q;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);return c.toDataURL('image/jpeg',.8)};
 document.addEventListener('change',e=>{if(e.target.name==='c')$('#fn').textContent=e.target.files[0]?.name||''});
 document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=n=>f.elements[n].value.trim();
@@ -240,12 +261,13 @@ document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target
   if(!v('nick'))return $('#err').textContent=ERR.bad_name;if(!p)return $('#err').textContent=ERR.bad_place;
   act(async()=>{token=await rpc('club_join',{p_code:code,p_email:v('email'),p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]});store.set('gbc-token',token)},()=>go(start()))}
  if(f.id==='note'){const x=v('text');if(!x)return $('#err').textContent=ERR.bad_note;act(()=>rpc('club_add_note',{p_token:token,p_book:f.dataset.book,p_text:x}))}
+ if(f.id==='about'){const g=v('g'),x=v('x'),k=cur;$('#derr').textContent='';act(()=>rpc('club_about',{p_token:token,p_book:k,p_genre:g,p_about:x}),()=>{render();writing=false;about();$('#dt').focus()}).then(()=>{if(writing)$('#derr').textContent=$('#err').textContent})}
  if(f.id==='review'){const n=stars||S.shelf.find(b=>b.id===f.dataset.book)?.reviews.find(x=>x.by===S.me.id)?.stars;if(!n)return $('#err').textContent=ERR.bad_review;act(()=>rpc('club_review',{p_token:token,p_book:f.dataset.book,p_stars:n,p_text:v('text')}),()=>{stars=0;render()})}
  if(f.id==='me'){const p=PLACES.find(x=>x[0]===v('place'));if(!v('nick'))return $('#err').textContent=ERR.bad_name;act(()=>rpc('club_update_me',{p_token:token,p_name:v('nick'),p_place:p[0],p_tz:ZONES[p[1]]}),()=>{edit=false;render()})}
  if(f.id==='find'){const q=draft=v('q');if(!q)return;found='wait';$('#found').innerHTML=results();let r=[];
-  try{const x=await fetch('https://openlibrary.org/search.json?limit=5&fields=title,author_name,cover_i&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});r=(await x.json()).docs.map(d=>({title:String(d.title).slice(0,150),author:String(d.author_name?.[0]||'').slice(0,100),cover:Number.isInteger(d.cover_i)&&d.cover_i>0?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}))}catch{}
+  try{const x=await fetch('https://openlibrary.org/search.json?limit=5&fields=key,title,author_name,cover_i,subject&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});r=(await x.json()).docs.map(d=>({key:/^\/works\/OL\d+W$/.test(d.key)?d.key:'',genre:genre(d.subject),about:'',title:String(d.title).slice(0,150),author:String(d.author_name?.[0]||'').slice(0,100),cover:Number.isInteger(d.cover_i)&&d.cover_i>0?`https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`:''}))}catch{}
   if(draft===q&&$('#found')){found=r;$('#found').innerHTML=results()}}
- if(f.id==='manual'){const t=v('t'),a=v('a'),c=f.elements.c.files[0];if(!t)return $('#err').textContent=ERR.bad_book;let cover='';try{if(c)cover=await shrink(c)}catch(x){return $('#err').textContent=x.message}add({title:t,author:a,cover})}});
+ if(f.id==='manual'){const t=v('t'),a=v('a'),c=f.elements.c.files[0];if(!t)return $('#err').textContent=ERR.bad_book;let cover='';try{if(c)cover=await shrink(c)}catch(x){return $('#err').textContent=x.message}add({title:t,author:a,cover,about:v('s')})}});
 // Friends' changes show up on their own, except while someone is typing or picking.
 const typing=()=>stars||[...document.querySelectorAll('main input,main textarea')].some(x=>x===document.activeElement||x.value!==x.defaultValue);
 const tick=async()=>{if(!S||busy||document.hidden||step===0||step===2||typing())return;const was=JSON.stringify({...S,now:0});try{await load();if(!busy&&!typing()&&JSON.stringify({...S,now:0})!==was)render()}catch{}};

@@ -264,3 +264,54 @@ where m.slot > now() and m.confirmed_at < now() - interval '10 minutes'
 
 revoke all on function public.club_home, public.club_move_time, public.club_add_note, public.club_remove_note, public.club_review from public;
 grant execute on function public.club_home, public.club_move_time, public.club_add_note, public.club_remove_note, public.club_review to anon;
+
+-- Genre and a short summary for each book.
+alter table club.books add column genre text not null default '' check(length(genre) <= 60), add column about text not null default '' check(length(about) <= 700);
+
+create or replace function public.club_home(p_token uuid, p_known uuid[]) returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare u club.members := club.me(p_token); m date := club.current_month(); n date := (m + interval '1 month')::date; r club.months; nb uuid; begin
+  select * into r from club.months where month = m;
+  select book_id into nb from club.months where month = n;
+  return jsonb_build_object(
+    'me', jsonb_build_object('id',u.id,'name',u.name,'place',u.place,'tz',u.tz),
+    'month', m, 'book_id', r.book_id, 'slot', r.slot, 'next_month', n, 'next_book_id', nb,
+    'confirmed_by', (select name from club.members where id = r.confirmed_by),
+    'sent', r.event_id is not null and r.sent_slot is not distinct from r.slot,
+    'updating', r.event_id is not null and r.sent_slot is distinct from r.slot, 'meet_url', r.meet_url,
+    'options', (select jsonb_agg(o order by o) from club.options(m) o where o > now()),
+    'members', (select jsonb_agg(jsonb_build_object('id',x.id,'name',x.name,'place',x.place,'tz',x.tz,'slots',a.slots) order by x.created_at)
+                from club.members x left join club.answers a on a.member_id = x.id and a.month = m),
+    'books', coalesce((select jsonb_agg(jsonb_build_object('id',b.id,'title',b.title,'author',b.author,'genre',b.genre,'about',b.about,
+                'cover',case when b.id = any(p_known) then null else b.cover end,'by',b.member_id,
+                'votes', coalesce((select jsonb_agg(v.member_id) from club.votes v where v.book_id=b.id),'[]')) order by b.created_at)
+                from club.books b where b.id is not distinct from r.book_id or b.id is not distinct from nb
+                  or not exists(select 1 from club.months q where q.book_id=b.id)),'[]'),
+    'shelf', coalesce((select jsonb_agg(jsonb_build_object('month',q.month,'id',b.id,'title',b.title,'author',b.author,'genre',b.genre,'about',b.about,
+                'cover',case when b.id = any(p_known) then null else b.cover end,
+                'done', q.month < m or coalesce(q.slot <= now(), false),
+                'reviews', coalesce((select jsonb_agg(jsonb_build_object('by',v.member_id,'stars',v.stars,'text',v.text)) from club.reviews v where v.book_id=b.id),'[]'),
+                'notes', coalesce((select jsonb_agg(jsonb_build_object('id',t.id,'by',t.member_id,'text',t.text) order by t.created_at) from club.notes t where t.book_id=b.id),'[]')) order by q.month)
+                from club.months q join club.books b on b.id=q.book_id),'[]'));
+end $$;
+
+drop function public.club_add_book(uuid, text, text, text);
+create function public.club_add_book(p_token uuid, p_title text, p_author text, p_cover text, p_genre text default '', p_about text default '') returns uuid
+language plpgsql security definer set search_path='' as $$
+declare u club.members := club.me(p_token); i uuid; begin
+  if length(trim(p_title)) not between 1 and 150 or length(p_author) > 100 or length(p_genre) > 60 or length(p_about) > 700 then raise exception 'bad_book'; end if;
+  if p_cover <> '' and (length(p_cover) > 150000 or p_cover !~ '^(https://covers\.openlibrary\.org/b/id/[0-9]+-M\.jpg|data:image/jpeg;base64,[A-Za-z0-9+/=]+)$') then raise exception 'bad_cover'; end if;
+  perform 1 from club.members where id = u.id for update;
+  if (select count(*) from club.books b where b.member_id = u.id and not exists(select 1 from club.months q where q.book_id=b.id)) >= 3 then raise exception 'three_books'; end if;
+  insert into club.books(member_id,title,author,cover,genre,about) values(u.id,trim(p_title),trim(p_author),p_cover,trim(p_genre),trim(p_about)) returning id into i;
+  insert into club.votes values(u.id,i);
+  return i; end $$;
+
+create function public.club_about(p_token uuid, p_book uuid, p_genre text, p_about text) returns void language plpgsql security definer set search_path='' as $$
+begin
+  perform club.me(p_token);
+  if p_genre is null or p_about is null or length(p_genre) > 60 or length(p_about) > 700 then raise exception 'bad_about'; end if;
+  update club.books set genre = trim(p_genre), about = trim(p_about) where id = p_book;
+  if not found then raise exception 'gone_book'; end if; end $$;
+
+revoke all on function public.club_add_book, public.club_about from public;
+grant execute on function public.club_add_book, public.club_about to anon;
