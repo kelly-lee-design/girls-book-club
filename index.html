@@ -62,6 +62,7 @@ textarea{font:inherit;color:inherit;width:100%;min-height:92px;border:0;border-r
 .info b{font-weight:800}.genre{display:inline-block;background:var(--mint);border-radius:10px;padding:3px 10px;font-size:16px;font-weight:700;margin-top:6px}.info u{display:block;font-size:16px;font-weight:700;margin-top:6px;text-underline-offset:3px}
 dialog{border:0;border-radius:24px;padding:22px 20px;width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 40px);box-sizing:border-box;color:inherit;overflow:auto}dialog::backdrop{background:#3b2d4f99}
 dialog .book{border:0;padding:0}dialog h2{font-size:24px;margin:0 0 4px;overflow-wrap:anywhere}.about{white-space:pre-line;overflow-wrap:anywhere;font-size:19px;line-height:1.5}
+.voted{list-style:none;margin:14px 0 8px;padding:6px 18px;background:var(--mint);border-radius:24px}.voted li{display:flex;align-items:center;gap:12px;padding:9px 0}.voted b{flex:1;min-width:0;font-size:20px;overflow-wrap:anywhere}.voted span{flex:none}.voted .no{background:#fff;border-radius:12px;padding:3px 10px;font-weight:700}
 .ask{background:var(--pink);border-radius:24px;padding:20px;margin-top:16px}.ask p{font:600 23px/1.35 Fredoka,Nunito,sans-serif;margin:8px 0 18px;min-height:93px}.ask .row button{flex:1;background:#fff}.ask .row .on{background:var(--ink);color:#fff}.ask ol{margin:0;padding-left:26px}.ask li{padding:9px 0 9px 4px;font-weight:600}.ask+button{width:100%;margin-top:10px;background:none;text-decoration:underline}
 .pet{flex:none;display:block;overflow:visible}.map svg{max-width:none}
 .map>svg{display:block;width:100%;height:auto;border-radius:24px;background:#eaf4fc;margin-top:16px}.map g{cursor:pointer}
@@ -83,7 +84,7 @@ input[type=range]{box-shadow:none;background:none;padding:0;min-height:44px;heig
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <script>
 // Phones keep old copies of this page. When version.txt is newer, load the new page once.
-const VERSION='6';
+const VERSION='7';
 const fresh=async()=>{try{const v=(await(await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();if(/^\d+$/.test(v)&&+v>+VERSION&&!location.search.includes('v='+v)&&!(S&&typing()))location.replace(location.pathname+'?v='+v+location.hash)}catch{}};
 const API=window.CLUB_API||'https://ftfcjezwizxnrevlflri.supabase.co/rest/v1/rpc/',KEY='sb_publishable_W3XVtYywriVygcFvQPtSNA_Oiqtln-b';
 const ZONES=['Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'];
@@ -187,7 +188,7 @@ vote:()=>{const c=book(),n=nextBook(),r=ideas().sort((a,b)=>b.votes.length-a.vot
  const card=(b,m,lock)=>`<div class="pick">${pic(b,b.id)}<div><small>${month(m)}</small>${info(b,b.id)}${lock?'':`<div class="row" style="margin-top:12px"><button data-choose="" data-month="${m}" aria-label="Change ${month(m)}'s book">Change</button></div>`}</div></div>`;
  return `<h2 tabindex="-1">${c?'Our books':`Choose ${month()}'s book`}</h2>
  ${c?card(c,S.month,locked()):''}${c&&n?card(n,S.next_month,false):''}
- ${c?`<h3 class="sec">${n?'Ideas for later':`Choose ${month(S.next_month)}'s book`}</h3>`:''}${goal?`<p class="soft" style="margin-top:6px">Vote for every book you would like. Then choose one together.</p>`:''}
+ ${c?`<h3 class="sec">${n?'Ideas for later':`Choose ${month(S.next_month)}'s book`}</h3>`:''}${goal?`<p class="soft" style="margin-top:6px">Vote for every book you would like. Then choose one together.</p>${r.length?voters(r):''}`:''}
  ${r.length?r.map(b=>{const on=b.votes.includes(S.me.id);return `<div class="book">${pic(b,b.id)}<div>${info(b,b.id)}<small style="display:block">Added by ${esc(nameOf(b.by)||'a friend')}. Votes: ${list(b.votes.map(nameOf).filter(Boolean))}</small><div class="row"><button data-vote="${b.id}" aria-pressed="${on}" aria-label="Vote for ${esc(b.title)}">${on?'Voted':'Vote'} (${b.votes.length})</button>${goal&&top&&b.votes.length===top?`<button data-choose="${b.id}" data-month="${goal}" style="background:var(--ink);color:#fff">Choose for ${month(goal)}</button>`:''}</div></div></div>`}).join(''):`<p style="margin-top:14px">No books here yet.</p><div class="stack"><button data-go="0">Add a book</button></div>`}
  <div class="stack"><button class="${c?'main':''}" data-go="2">Next: pick your times</button></div>`},
 times:()=>{mine??=new Set((S.members.find(m=>m.id===S.me.id).slots||[]).map(x=>+new Date(x)));const g={};for(const o of S.options||[])(g[at(o,{year:'numeric',month:'numeric',day:'numeric'},'Asia/Seoul')]??=[]).push(o);
@@ -214,6 +215,9 @@ shelf:()=>{if(openId){const b=S.shelf.find(x=>x.id===openId);if(b)return detail(
  ${years.map(y=>`<section class="year"><h3>${y}</h3><div class="shelf">${Array.from({length:12},(_,i)=>{const k=`${y}-${String(i+1).padStart(2,'0')}-01`,b=S.shelf.find(x=>x.month===k),l=month(k).slice(0,3);return b?`<button class="spot" data-open="${b.id}" aria-label="${month(k)}: ${esc(b.title)}">${cov(b)}<span>${l}</span></button>`:`<div class="spot"><div class="gap" aria-hidden="true">?</div><span>${l}</span></div>`}).join('')}</div></section>`).join('')}`}};
 const rate=n=>`<span class="rate" role="img" aria-label="${n} of 5 stars">${'\u2605'.repeat(n)}</span>`;
 // Questions for the meeting. Books without their own questions get these.
+// Adding a book votes for it, so only a vote for a friend's book shows that someone has looked at the list.
+const voters=r=>{const l=S.members.map(m=>{const v=r.filter(b=>b.votes.includes(m.id));return{m,s:v.some(b=>b.by!==m.id)||v.length&&r.every(b=>b.by===m.id)?2:v.length?1:0}}),n=l.filter(x=>x.s===2).length;
+ return `<h4 style="margin:18px 0 0;font-size:18px">${n===l.length?'Everyone voted':`${n} of ${l.length} voted`}</h4><ul class="voted">${l.sort((a,b)=>a.s-b.s).map(({m,s})=>`<li>${pet(m,36)}<b>${esc(m.name)}${m.id===S.me.id?' (you)':''}</b><span class="${s===2?'':'no'}">${['Not yet','Only own books','Voted'][s]}</span></li>`).join('')}</ul>`};
 const ANY=['What part stayed with you the most, and why?','Was there something you did not agree with?','Did it remind you of anything in your own life?','Would this story or idea feel different in Korea and in the US?','Which line or scene would you read out loud to us?','Who would you give this book to?'];
 let qi=0,qall=false;
 const asks=b=>{const a=(b.questions||'').split('\n').map(x=>x.trim()).filter(Boolean),l=a.length?a:ANY,i=Math.min(qi,l.length-1);
