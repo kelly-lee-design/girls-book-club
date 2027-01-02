@@ -62,6 +62,7 @@ textarea{font:inherit;color:inherit;width:100%;min-height:92px;border:0;border-r
 .info b{font-weight:800}.genre{display:inline-block;background:var(--mint);border-radius:10px;padding:3px 10px;font-size:16px;font-weight:700;margin-top:6px}.info u{display:block;font-size:16px;font-weight:700;margin-top:6px;text-underline-offset:3px}
 dialog{border:0;border-radius:24px;padding:22px 20px;width:min(520px,calc(100% - 32px));max-height:calc(100dvh - 40px);box-sizing:border-box;color:inherit;overflow:auto}dialog::backdrop{background:#3b2d4f99}
 dialog .book{border:0;padding:0}dialog h2{font-size:24px;margin:0 0 4px;overflow-wrap:anywhere}.about{white-space:pre-line;overflow-wrap:anywhere;font-size:19px;line-height:1.5}
+.ask{background:var(--pink);border-radius:24px;padding:20px;margin-top:16px}.ask p{font:600 23px/1.35 Fredoka,Nunito,sans-serif;margin:8px 0 18px;min-height:93px}.ask .row button{flex:1;background:#fff}.ask .row .on{background:var(--ink);color:#fff}.ask ol{margin:0;padding-left:26px}.ask li{padding:9px 0 9px 4px;font-weight:600}.ask+button{width:100%;margin-top:10px;background:none;text-decoration:underline}
 .pet{flex:none;display:block;overflow:visible}.map svg{max-width:none}
 .map>svg{display:block;width:100%;height:auto;border-radius:24px;background:#eaf4fc;margin-top:16px}.map g{cursor:pointer}
 .tone{border-radius:24px;padding:16px 18px 8px;margin-top:16px;background:var(--mint)}.tone.no{background:var(--lav)}.tone .bar{min-height:56px}.tone b{display:block;font:600 23px/1.2 Fredoka,Nunito,sans-serif}.tone button{background:#fff;min-height:48px}
@@ -82,7 +83,7 @@ input[type=range]{box-shadow:none;background:none;padding:0;min-height:44px;heig
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <script>
 // Phones keep old copies of this page. When version.txt is newer, load the new page once.
-const VERSION='5';
+const VERSION='6';
 const fresh=async()=>{try{const v=(await(await fetch('version.txt?'+Date.now(),{cache:'no-store'})).text()).trim();if(/^\d+$/.test(v)&&+v>+VERSION&&!location.search.includes('v='+v)&&!(S&&typing()))location.replace(location.pathname+'?v='+v+location.hash)}catch{}};
 const API=window.CLUB_API||'https://ftfcjezwizxnrevlflri.supabase.co/rest/v1/rpc/',KEY='sb_publishable_W3XVtYywriVygcFvQPtSNA_Oiqtln-b';
 const ZONES=['Asia/Seoul','America/New_York','America/Chicago','America/Denver','America/Los_Angeles','America/Phoenix','America/Anchorage','Pacific/Honolulu'];
@@ -198,8 +199,8 @@ results:()=>{const a=answered(),wait=S.members.filter(m=>!m.slots).map(m=>m.name
  ${c?`<div class="pick">${pic(c,c.id)}<div>${info(c,c.id)}</div></div>`:''}
  <ul class="who" style="margin-top:20px">${S.members.map(m=>`<li>${pet(m,42)}<span><b>${esc(m.name)}</b><small>${esc(m.place)}, ${day(S.slot,m.tz)}</small></span><strong>${hour(S.slot,m.tz)}</strong></li>`).join('')}</ul>
  <div class="stack"><small>Confirmed by ${esc(S.confirmed_by||'a friend')}</small><button ${locked()?'data-move':'data-confirm=""'}>Change the time</button></div>
- ${world()}
- ${c?notes(S.shelf.find(x=>x.id===c.id)):''}`}
+ ${c?notes(S.shelf.find(x=>x.id===c.id)):''}
+ ${world()}`}
  const o=(S.options||[]).map(t=>{const k=+new Date(t),y=a.filter(m=>m.slots.some(x=>+new Date(x)===k));return {t,y,n:a.filter(m=>!y.includes(m))}}).sort((x,y)=>y.y.length-x.y.length||new Date(x.t)-new Date(y.t)),good=o.filter(x=>x.y.length&&!(moving&&+new Date(x.t)===+new Date(S.slot))),show=all?good:good.slice(0,3);
  if(!good.some(x=>x.t===choice))choice=null;
  return `<h2 tabindex="-1">${moving?'Change the time':'Best times'}</h2>${moving?`<p>Now: <b>${day(S.slot)}, ${hour(S.slot)}</b></p>`:''}<p class="soft">${a.length} of ${S.members.length} answered${wait.length?`. Waiting for ${list(wait)}`:''}</p>
@@ -212,7 +213,13 @@ shelf:()=>{if(openId){const b=S.shelf.find(x=>x.id===openId);if(b)return detail(
  return `<h2 tabindex="-1">Our bookshelf</h2><p class="soft">${n?`${n} book${n>1?'s':''} read together`:'Our first book is on the shelf. Tap it to add thoughts.'}</p>
  ${years.map(y=>`<section class="year"><h3>${y}</h3><div class="shelf">${Array.from({length:12},(_,i)=>{const k=`${y}-${String(i+1).padStart(2,'0')}-01`,b=S.shelf.find(x=>x.month===k),l=month(k).slice(0,3);return b?`<button class="spot" data-open="${b.id}" aria-label="${month(k)}: ${esc(b.title)}">${cov(b)}<span>${l}</span></button>`:`<div class="spot"><div class="gap" aria-hidden="true">?</div><span>${l}</span></div>`}).join('')}</div></section>`).join('')}`}};
 const rate=n=>`<span class="rate" role="img" aria-label="${n} of 5 stars">${'\u2605'.repeat(n)}</span>`;
-const notes=b=>b?`<section class="sec"><h3>Things to talk about</h3><p class="soft" style="margin-top:6px">Add a question, a thought, or a line you loved.</p>
+// Questions for the meeting. Books without their own questions get these.
+const ANY=['What part stayed with you the most, and why?','Was there something you did not agree with?','Did it remind you of anything in your own life?','Would this story or idea feel different in Korea and in the US?','Which line or scene would you read out loud to us?','Who would you give this book to?'];
+let qi=0,qall=false;
+const asks=b=>{const a=(b.questions||'').split('\n').map(x=>x.trim()).filter(Boolean),l=a.length?a:ANY,i=Math.min(qi,l.length-1);
+ return qall?`<div class="ask"><ol>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ol></div><button data-qall="">Show one at a time</button>`:`<div class="ask"><small>Question ${i+1} of ${l.length}</small><p tabindex="-1" aria-live="polite">${esc(l[i])}</p><div class="row"><button data-q="${i-1}" ${i?'':'disabled'}>Back</button><button class="on" data-q="${i+1}" ${i<l.length-1?'':'disabled'}>Next</button></div></div><button data-qall="1">See all questions</button>`};
+const notes=b=>b?`<section class="sec"><h3>Things to talk about</h3><p class="soft" style="margin-top:6px">Questions about the book for our meeting.</p><div id="qs" data-book="${b.id}">${asks(b)}</div>
+ <h3 style="margin-top:32px">From us</h3><p class="soft" style="margin-top:6px">Add your own question, a thought, or a line you loved.</p>
  ${b.notes.map(x=>`<div class="note"><p>${esc(x.text)}</p><div class="bar"><small>${esc(nameOf(x.by)||'A friend')}</small>${x.by===S.me.id?`<button data-unnote="${x.id}" aria-label="Remove note">Remove</button>`:''}</div></div>`).join('')}
  <form id="note" class="stack" data-book="${b.id}"><textarea name="text" maxlength="300" aria-label="Your question or thought"></textarea><button class="wide">Add</button></form></section>`:'';
 const detail=b=>{const mine=b.reviews.find(v=>v.by===S.me.id),avg=b.reviews.reduce((a,v)=>a+v.stars,0)/b.reviews.length,s=stars||mine?.stars||0;
@@ -305,6 +312,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(d.now!=null){hr=0;paint();$('#mt input').focus({preventScroll:true})}
  else if(d.mypet!=null){go(0);edit=true;render();$('#me').scrollIntoView({block:'center'});$('.pets [aria-pressed=true]')?.focus({preventScroll:true})}
  else if(d.pet)act(()=>rpc('club_pet',{p_token:token,p_pet:+d.pet}),()=>document.querySelectorAll('[data-pet]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.pet===d.pet)))
+ else if(d.q!=null||d.qall!=null){if(d.q!=null)qi=+d.q;else qall=!!d.qall;const x=$('#qs'),back=b.textContent==='Back';x.innerHTML=asks(S.shelf.find(k=>k.id===x.dataset.book));(x.querySelector(d.q==null?'[data-qall]':back?'[data-q]:not(:disabled)':'.on:not(:disabled)')||x.querySelector('p')).focus({preventScroll:true})}
  else if(d.go!=null){store.set('gbc-seen','1');act(async()=>{},()=>go(+d.go))}
  else if(d.edit!=null){edit=true;render();$('#me input').focus()}
  else if(d.rm)act(()=>rpc('club_remove_book',{p_token:token,p_book:d.rm}))
@@ -315,7 +323,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  else if(d.save!=null)act(()=>rpc('club_set_times',{p_token:token,p_month:S.month,p_slots:[...mine].map(x=>new Date(x).toISOString())}),()=>go(3))
  else if(d.pick){choice=d.pick;render();document.querySelector(`[data-pick="${choice}"]`).focus({preventScroll:true})}
  else if(d.all!=null){all=!all;render()}
- else if(d.open){openId=d.open;stars=0;render(true)}
+ else if(d.open){openId=d.open;qi=0;qall=false;stars=0;render(true)}
  else if(d.shelf!=null){openId=null;render(true)}
  else if(d.star){stars=+d.star;document.querySelectorAll('[data-star]').forEach(x=>{x.className=+x.dataset.star<=stars?'on':'';x.setAttribute('aria-current',+x.dataset.star===stars)})}
  else if(d.unnote)act(()=>rpc('club_remove_note',{p_token:token,p_note:d.unnote}))

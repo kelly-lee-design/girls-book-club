@@ -426,3 +426,10 @@ begin
 
 revoke all on function public.club_add_book, public.club_about from public;
 grant execute on function public.club_add_book, public.club_about to anon;
+
+-- Questions to talk about, one per line.
+alter table club.books add column questions text not null default '' check(length(questions) <= 2000);
+do $$ declare d text := pg_get_functiondef('public.club_home(uuid,uuid[])'::regprocedure); begin
+  if position('''done'', q.month < m' in d) = 0 then raise exception 'club_home changed'; end if;
+  execute replace(d, '''done'', q.month < m', '''questions'', b.questions, ''done'', q.month < m');
+end $$;
